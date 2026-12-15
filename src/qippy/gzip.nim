@@ -20,13 +20,13 @@ proc uncompressGzip*(
     # os = src[9]
 
   if id1 != 31 or id2 != 139:
-    raise newException(ZippyError, "Failed gzip identification values check")
+    raise newException(QippyError, "Failed gzip identification values check")
 
   if cm != 8: # DEFLATE
-    raise newException(ZippyError, "Unsupported compression method")
+    raise newException(QippyError, "Unsupported compression method")
 
   if (flg and 0b11100000) > 0.uint8:
-    raise newException(ZippyError, "Reserved flag bits set")
+    raise newException(QippyError, "Reserved flag bits set")
 
   let
     # ftext = (flg and (1.uint8 shl 0)) != 0
@@ -38,7 +38,7 @@ proc uncompressGzip*(
   var pos = 10
 
   if fextra:
-    raise newException(ZippyError, "Currently unsupported flags are set")
+    raise newException(QippyError, "Currently unsupported flags are set")
 
   proc nextZeroByte(src: ptr UncheckedArray[uint8], len, start: int): int =
     for i in start ..< len:
@@ -67,7 +67,7 @@ proc uncompressGzip*(
 
   when sizeof(int) == 4:
     if isize > int.high.uint32:
-      raise newException(ZippyError, "Uncompressed size exceeds max string len")
+      raise newException(QippyError, "Uncompressed size exceeds max string len")
 
   if trustSize:
     when sizeof(int) == 4:
@@ -78,11 +78,11 @@ proc uncompressGzip*(
   inflate(dst, src, len, pos)
 
   if checksum != crc32(dst):
-    raise newException(ZippyError, "Checksum verification failed")
+    raise newException(QippyError, "Checksum verification failed")
 
   when sizeof(int) == 4:
     if isize != dst.len.uint32:
-      raise newException(ZippyError, "Size verification failed")
+      raise newException(QippyError, "Size verification failed")
   else:
     if isize != (dst.len mod (1 shl 32)).uint32:
-      raise newException(ZippyError, "Size verification failed")
+      raise newException(QippyError, "Size verification failed")

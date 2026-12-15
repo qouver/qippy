@@ -1,15 +1,15 @@
-import std/os, zippy/ziparchives, std/tables
+import std/os, qippy/ziparchives, std/tables
 
 const testDir = getTempDir() # "tmp/zip"
 
 let
   goldDir = testDir / "gold"
-  zippyDir = testDir / "zippy"
+  qippyDir = testDir / "qippy"
 
 removeDir(goldDir)
-removeDir(zippyDir)
+removeDir(qippyDir)
 
-extractAll("tests/data/ziparchives/Bagnon-10.2.31.zip", zippyDir)
+extractAll("tests/data/ziparchives/Bagnon-10.2.31.zip", qippyDir)
 
 when not defined(macosx):
   createDir(goldDir)
@@ -26,16 +26,16 @@ when not defined(macosx):
   ):
     let
       goldPath = goldDir / path
-      zippyPath = zippyDir / path
+      qippyPath = qippyDir / path
 
     if dirExists(goldPath):
-      doAssert dirExists(zippyPath)
+      doAssert dirExists(qippyPath)
     else:
-      doAssert fileExists(zippyPath)
-      doAssert readFile(goldPath) == readFile(zippyPath)
+      doAssert fileExists(qippyPath)
+      doAssert readFile(goldPath) == readFile(qippyPath)
 
-    # doAssert getFilePermissions(goldPath) == getFilePermissions(zippyPath)
-    # doAssert getLastModificationTime(goldPath) == getLastModificationTime(zippyPath)
+    # doAssert getFilePermissions(goldPath) == getFilePermissions(qippyPath)
+    # doAssert getLastModificationTime(goldPath) == getLastModificationTime(qippyPath)
 
 block: # Test zip archive concatenated to the end of another file
   let

@@ -1,10 +1,10 @@
-import std/os, std/strformat, zippy/tarballs
+import std/os, std/strformat, qippy/tarballs
 
 let testDir = getTempDir()
 
 block:
   removeDir(testDir / "bad")
-  doAssertRaises ZippyError:
+  doAssertRaises QippyError:
     extractAll("tests/data/tarballs/bad.tar", testDir / "bad")
 
 block:
@@ -15,12 +15,12 @@ block:
   for i, testFilePath in testFilePaths:
     let
       goldDir = testDir / "gold" & $i
-      zippyDir = testDir / "zippy" & $i
+      qippyDir = testDir / "qippy" & $i
 
     removeDir(goldDir)
-    removeDir(zippyDir)
+    removeDir(qippyDir)
 
-    extractAll(testFilePath, zippyDir)
+    extractAll(testFilePath, qippyDir)
 
     createDir(goldDir)
     let cmd = &"tar -xf {testFilePath} -C " & goldDir
@@ -33,14 +33,14 @@ block:
     ):
       let
         goldPath = goldDir / path
-        zippyPath = zippyDir / path
+        qippyPath = qippyDir / path
 
       if dirExists(goldPath):
-        doAssert dirExists(zippyPath)
+        doAssert dirExists(qippyPath)
       else:
         when defined(windows):
-          # tar on Windows creates this monster, zippy handles this file correctly
+          # tar on Windows creates this monster, qippy handles this file correctly
           if path == "Nim-1.6.2\\tests\\misc\\\226\148\156\195\145\226\148\156\195\177\226\148\156\226\149\162.nim":
             continue
-        doAssert fileExists(zippyPath)
-        doAssert readFile(goldPath) == readFile(zippyPath)
+        doAssert fileExists(qippyPath)
+        doAssert readFile(goldPath) == readFile(qippyPath)

@@ -47,9 +47,9 @@ when defined(amd64):
       return 1
 
     if len < 0:
-      raise newException(ZippyError, "Adler-32 len < 0")
+      raise newException(QippyError, "Adler-32 len < 0")
     if len.uint64 > uint32.high:
-      raise newException(ZippyError, "Adler-32 len > uint32.high")
+      raise newException(QippyError, "Adler-32 len > uint32.high")
 
     let src = cast[ptr UncheckedArray[uint8]](src)
 
@@ -175,9 +175,9 @@ elif defined(arm64):
       return 1
 
     if len < 0:
-      raise newException(ZippyError, "Adler-32 len < 0")
+      raise newException(QippyError, "Adler-32 len < 0")
     if len.uint64 > uint32.high:
-      raise newException(ZippyError, "Adler-32 len > uint32.high")
+      raise newException(QippyError, "Adler-32 len > uint32.high")
 
     let src = cast[ptr UncheckedArray[uint8]](src)
 

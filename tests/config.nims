@@ -24,4 +24,4 @@ when defined(emscripten):
 
   mkdir("emscripten")
 
-  switch("passL", "-o emscripten/zippy.html --preload-file tests/data")
+  switch("passL", "-o emscripten/qippy.html --preload-file tests/data")

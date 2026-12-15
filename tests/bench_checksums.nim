@@ -1,4 +1,4 @@
-import benchy, zippy/adler32, zippy/crc
+import benchy, qippy/adler32, qippy/crc
 
 let data = readFile("tests/data/fireworks.jpg")
 

@@ -1,5 +1,5 @@
 import common, crc, internal, std/memfiles, std/os, std/strutils, std/tables,
-    std/times, std/unicode, ziparchives_v1, zippy, std/sequtils
+    std/times, std/unicode, ziparchives_v1, qippy, std/sequtils
 
 export common, ziparchives_v1
 
@@ -38,10 +38,10 @@ iterator walkFiles*(reader: ZipArchiveReader): string =
 
 proc extractFile*(
   reader: ZipArchiveReader, path: string
-): string {.raises: [ZippyError].} =
+): string {.raises: [QippyError].} =
 
   template failNoFileRecord() =
-    raise newException(ZippyError, "No file record found for " & path)
+    raise newException(QippyError, "No file record found for " & path)
 
   let
     src = cast[ptr UncheckedArray[uint8]](reader.memFile.mem)
@@ -57,7 +57,7 @@ proc extractFile*(
     failArchiveEOF()
 
   if read32(src, pos) != fileHeaderSignature:
-    raise newException(ZippyError, "Invalid file header")
+    raise newException(QippyError, "Invalid file header")
 
   let
     # minVersionToExtract = read16(src, pos + 4)
@@ -85,12 +85,12 @@ proc extractFile*(
     elif compressionMethod == 8: # Deflate
       result = uncompress(src[pos].addr, record.compressedSize, dfDeflate)
     else:
-      raise newException(ZippyError, "Unsupported archive, compression method")
+      raise newException(QippyError, "Unsupported archive, compression method")
   of DirectoryRecord:
     failNoFileRecord()
 
   if crc32(result) != record.uncompressedCrc32:
-    raise newException(ZippyError, "Verifying crc32 failed")
+    raise newException(QippyError, "Verifying crc32 failed")
 
 proc close*(reader: ZipArchiveReader) {.raises: [OSError].} =
   reader.memFile.close()
@@ -189,7 +189,7 @@ proc findStartOfCentralDirectory(
 
 proc openZipArchive*(
   zipPath: string
-): ZipArchiveReader {.raises: [IOError, OSError, ZippyError].} =
+): ZipArchiveReader {.raises: [IOError, OSError, QippyError].} =
   result = ZipArchiveReader()
   result.memFile = memfiles.open(zipPath)
 
@@ -215,17 +215,17 @@ proc openZipArchive*(
         numDisks = read32(src, eocd - 20 + 16)
 
       if zip64EndOfCentralDirectoryDiskNumber != 0:
-        raise newException(ZippyError, "Unsupported archive, disk number")
+        raise newException(QippyError, "Unsupported archive, disk number")
 
       if numDisks != 1:
-        raise newException(ZippyError, "Unsupported archive, num disks")
+        raise newException(QippyError, "Unsupported archive, num disks")
 
       var pos = zip64EndOfCentralDirectoryStart
       if pos + 64 > result.memFile.size:
         failArchiveEOF()
 
       if read32(src, pos) != zip64EndOfCentralDirectorySignature:
-        raise newException(ZippyError, "Invalid central directory file header")
+        raise newException(QippyError, "Invalid central directory file header")
 
       # let
         # endOfCentralDirectorySize = read64(src, pos + 4).int
@@ -248,13 +248,13 @@ proc openZipArchive*(
         # commentLen = read16(src, eocd + 20).int
 
     if diskNumber != 0:
-      raise newException(ZippyError, "Unsupported archive, disk number")
+      raise newException(QippyError, "Unsupported archive, disk number")
 
     if startDisk != 0:
-      raise newException(ZippyError, "Unsupported archive, start disk")
+      raise newException(QippyError, "Unsupported archive, start disk")
 
     if numRecordsOnDisk != numCentralDirectoryRecords:
-      raise newException(ZippyError, "Unsupported archive, record number")
+      raise newException(QippyError, "Unsupported archive, record number")
 
     # A zip archive may be concatenated to the end of another file (like an
     # exe). This handles that by determining where the zip archive is from
@@ -266,7 +266,7 @@ proc openZipArchive*(
           # zip archives being concatenated to the end. If this fails for any
           # reason, fall back to the default behavior.
           result.findStartOfCentralDirectory(eocd, numCentralDirectoryRecords)
-        except ZippyError:
+        except QippyError:
           centralDirectoryStart
       socdOffset = socd - centralDirectoryStart
 
@@ -280,7 +280,7 @@ proc openZipArchive*(
         failArchiveEOF()
 
       if read32(src, pos) != centralDirectoryFileHeaderSignature:
-        raise newException(ZippyError, "Invalid central directory file header")
+        raise newException(QippyError, "Invalid central directory file header")
 
       let
         # versionMadeBy = read16(src, pos + 4)
@@ -298,10 +298,10 @@ proc openZipArchive*(
         externalFileAttr = read32(src, pos + 38)
 
       if compressionMethod notin [0.uint16, 8]:
-        raise newException(ZippyError, "Unsupported archive, compression method")
+        raise newException(QippyError, "Unsupported archive, compression method")
 
       if fileDiskNumber != 0:
-        raise newException(ZippyError, "Invalid file disk number")
+        raise newException(QippyError, "Invalid file disk number")
 
       var
         compressedSize = read32(src, pos + 20).int
@@ -317,7 +317,7 @@ proc openZipArchive*(
       copyMem(fileName[0].addr, src[pos].addr, fileNameLen)
 
       if fileName in result.records:
-        raise newException(ZippyError, "Unsupported archive, duplicate entry")
+        raise newException(QippyError, "Unsupported archive, duplicate entry")
 
       pos += fileNameLen
 
@@ -362,7 +362,7 @@ proc openZipArchive*(
       pos += extraFieldLen + fileCommentLen
 
       if pos > socdOffset + centralDirectoryStart + centralDirectorySize:
-        raise newException(ZippyError, "Invalid central directory size")
+        raise newException(QippyError, "Invalid central directory size")
 
       let utf8FileName =
         if (generalPurposeFlag and 0b100000000000) != 0:
@@ -395,24 +395,24 @@ proc openZipArchive*(
   except OSError as e:
     result.close()
     raise e
-  except ZippyError as e:
+  except QippyError as e:
     result.close()
     raise e
 
 proc extractAll*(
   zipPath, dest: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Extracts the files stored in archive to the destination directory.
   ## The path to the destination directory must exist.
   ## The destination directory itself must not exist (it is not overwitten).
   if dest == "" or dirExists(dest):
-    raise newException(ZippyError, "Destination " & dest & " already exists")
+    raise newException(QippyError, "Destination " & dest & " already exists")
 
   var (head, tail) = splitPath(dest)
   if tail == "": # For / at end of path
     (head, tail) = splitPath(head)
   if head != "" and not dirExists(head):
-    raise newException(ZippyError, "Path to " & dest & " does not exist")
+    raise newException(QippyError, "Path to " & dest & " does not exist")
 
   let
     reader = openZipArchive(zipPath)
@@ -450,7 +450,7 @@ proc extractAll*(
   except OSError as e:
     removeDir(dest)
     raise e
-  except ZippyError as e:
+  except QippyError as e:
     removeDir(dest)
     raise e
   finally:
@@ -512,11 +512,11 @@ when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
     while keys.len > 0:
       let fileName = keys.pop()
       if fileName == "":
-        raise newException(ZippyError, "Invalid empty file name")
+        raise newException(QippyError, "Invalid empty file name")
       if fileName[0] == '/':
-        raise newException(ZippyError, "File paths must be relative")
+        raise newException(QippyError, "File paths must be relative")
       if fileName.len > uint16.high.int:
-        raise newException(ZippyError, "File name len > uint16.high")
+        raise newException(QippyError, "File name len > uint16.high")
 
       var
         uncompressedLen: int
@@ -629,10 +629,10 @@ when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
 
   proc createZipArchive*(
     entries: sink Table[string, string]
-  ): string {.raises: [ZippyError].} =
+  ): string {.raises: [QippyError].} =
     createZipArchiveImpl(entries)
 
   proc createZipArchive*(
     entries: sink OrderedTable[string, string]
-  ): string {.raises: [ZippyError].} =
+  ): string {.raises: [QippyError].} =
     createZipArchiveImpl(entries)

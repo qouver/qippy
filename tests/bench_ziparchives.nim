@@ -1,6 +1,6 @@
-import benchy, std/tables, zippy/ziparchives
+import benchy, std/tables, qippy/ziparchives
 
-timeIt "zippy":
+timeIt "qippy":
   let archive = ZipArchive()
   archive.open("tests/data/ziparchives/Nim-1.6.6.zip")
 

@@ -1,4 +1,4 @@
-import miniz, nimPNG/nimz, strformat, zip/zlib, zippy
+import miniz, nimPNG/nimz, strformat, zip/zlib, qippy
 
 const
   golds = [
@@ -32,12 +32,12 @@ block nimlang_zip: # Requires zlib1.dll
   for gold in golds:
     let
       original = readFile(&"tests/data/{gold}")
-      default = zippy.compress(original, dataFormat = dfZlib)
-      bestSpeed = zippy.compress(original, BestSpeed, dfZlib)
+      default = qippy.compress(original, dataFormat = dfZlib)
+      bestSpeed = qippy.compress(original, BestSpeed, dfZlib)
       zlibCompressed = zlib.compress(original, stream = ZLIB_STREAM)
     doAssert zlib.uncompress(default, stream = ZLIB_STREAM) == original
     doAssert zlib.uncompress(bestSpeed, stream = ZLIB_STREAM) == original
-    doassert zippy.uncompress(zlibCompressed) == original
+    doassert qippy.uncompress(zlibCompressed) == original
     let
       defaultRatio = (default.len.float32 / original.len.float32) * 100
       bestSpeedRatio = (bestSpeed.len.float32 / original.len.float32) * 100
@@ -54,12 +54,12 @@ block treeform_miniz:
       discard
     else:
       doAssert miniz.uncompress(
-        zippy.compress(original, dataFormat = dfZlib)
+        qippy.compress(original, dataFormat = dfZlib)
       ) == original
       doAssert miniz.uncompress(
-        zippy.compress(original, level = BestSpeed, dataFormat = dfZlib)
+        qippy.compress(original, level = BestSpeed, dataFormat = dfZlib)
       ) == original
-    doAssert zippy.uncompress(miniz.compress(original)) == original
+    doAssert qippy.uncompress(miniz.compress(original)) == original
   echo "pass!"
 
 block jangko_nimPNG:
@@ -67,14 +67,14 @@ block jangko_nimPNG:
   for gold in golds:
     let original = readFile(&"tests/data/{gold}")
     doAssert nimz.zlib_decompress(
-      nzInflateInit(zippy.compress(original, dataFormat = dfZlib))
+      nzInflateInit(qippy.compress(original, dataFormat = dfZlib))
     ) == original
     doAssert nimz.zlib_decompress(
-      nzInflateInit(zippy.compress(
+      nzInflateInit(qippy.compress(
         original, level = BestSpeed, dataFormat = dfZlib
       ))
     ) == original
-    doAssert zippy.uncompress(
+    doAssert qippy.uncompress(
       zlib_compress(nzDeflateInit(original))
     ) == original
   echo "pass!"

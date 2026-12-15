@@ -1,4 +1,4 @@
-import std/random, std/times, zip/zlib, zippy
+import std/random, std/times, zip/zlib, qippy
 
 # Generate random blobs of data containing runs of random lengths. Ensure
 # we can always compress this blob and that uncompressing the compressed
@@ -31,28 +31,28 @@ for i in 0 ..< 10000:
     try:
       let value = r.rand(255).char
       compressed[pos] = value
-      doAssert zippy.uncompress(compressed).len > 0
-    except ZippyError:
+      doAssert qippy.uncompress(compressed).len > 0
+    except QippyError:
       discard
 
     compressed = compressed[0 ..< pos]
     try:
-      doAssert zippy.uncompress(compressed).len > 0
-    except ZippyError:
+      doAssert qippy.uncompress(compressed).len > 0
+    except QippyError:
       discard
 
   for level in [1, -1]: # BestSpeed and Default
     block: # data
       var
-        compressed = zippy.compress(data)
-        uncompressed = zippy.uncompress(compressed)
+        compressed = qippy.compress(data)
+        uncompressed = qippy.uncompress(compressed)
       doAssert uncompressed == data
       doAssert zlib.uncompress(compressed, stream = GZIP_STREAM) == data
       fuzz()
     block: # shuffled
       var
-        compressed = zippy.compress(shuffled)
-        uncompressed = zippy.uncompress(compressed)
+        compressed = qippy.compress(shuffled)
+        uncompressed = qippy.uncompress(compressed)
       doAssert uncompressed == shuffled
       doAssert zlib.uncompress(compressed, stream = GZIP_STREAM) == shuffled
       fuzz()

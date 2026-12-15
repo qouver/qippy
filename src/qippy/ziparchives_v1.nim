@@ -1,5 +1,5 @@
 import common, crc, internal, std/os, std/streams, std/strutils, std/tables,
-    std/times, zippy
+    std/times, qippy
 
 export common
 
@@ -42,11 +42,11 @@ proc addDir(archive: ZipArchive, base, relative: string) =
 
 proc addDir*(
   archive: ZipArchive, dir: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Recursively adds all of the files and directories inside dir to archive.
   if splitFile(dir).ext.len > 0:
     raise newException(
-      ZippyError,
+      QippyError,
       "Error adding dir " & dir & " to archive, appears to be a file?"
     )
 
@@ -55,7 +55,7 @@ proc addDir*(
 
 proc addFile*(
   archive: ZipArchive, path: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Adds a single file to the archive.
 
   let fileInfo = getFileInfo(path)
@@ -69,7 +69,7 @@ proc addFile*(
     )
   else:
     raise newException(
-      ZippyError,
+      QippyError,
       "Error adding file " & path & " to archive, appears to be a directory?"
     )
 
@@ -78,7 +78,7 @@ proc clear*(archive: ZipArchive) {.raises: [].} =
 
 template failEOF() =
   raise newException(
-    ZippyError, "Attempted to read past end of file, corrupted zip archive?"
+    QippyError, "Attempted to read past end of file, corrupted zip archive?"
   )
 
 proc extractPermissions(externalFileAttr: uint32): set[FilePermission] =
@@ -108,7 +108,7 @@ proc openStreamImpl*(archive: ZipArchive, stream: Stream) {.deprecated.} =
   archive.clear()
 
   template failOpen() =
-    raise newException(ZippyError, "Unexpected error opening zip archive")
+    raise newException(QippyError, "Unexpected error opening zip archive")
 
   var pos: int
   while true:
@@ -137,13 +137,13 @@ proc openStreamImpl*(archive: ZipArchive, stream: Stream) {.deprecated.} =
 
       if (generalPurposeFlag and 0b100) != 0:
         raise newException(
-          ZippyError,
+          QippyError,
           "Unsupported zip archive, data descriptor bit set"
         )
 
       if (generalPurposeFlag and 0b1000) != 0:
         raise newException(
-          ZippyError,
+          QippyError,
           "Unsupported zip archive, uses deflate64"
         )
 
@@ -180,7 +180,7 @@ proc openStreamImpl*(archive: ZipArchive, stream: Stream) {.deprecated.} =
 
       if compressionMethod notin [0.uint16, 8]:
         raise newException(
-          ZippyError,
+          QippyError,
           "Unsupported zip archive compression method " & $compressionMethod
         )
 
@@ -207,12 +207,12 @@ proc openStreamImpl*(archive: ZipArchive, stream: Stream) {.deprecated.} =
 
       if crc32(uncompressed) != uncompressedCrc32:
         raise newException(
-          ZippyError,
+          QippyError,
           "Verifying archive entry " & fileName & " CRC-32 failed"
         )
       if uncompressed.len != uncompressedSize:
         raise newException(
-          ZippyError,
+          QippyError,
           "Unexpected error verifying " & fileName & " uncompressed size"
         )
 
@@ -331,14 +331,14 @@ proc openStreamImpl*(archive: ZipArchive, stream: Stream) {.deprecated.} =
 when (NimMajor, NimMinor, NimPatch) >= (1, 4, 0):
   proc open*(
     archive: ZipArchive, stream: Stream
-  ) {.raises: [IOError, OSError, ZippyError], deprecated.} =
+  ) {.raises: [IOError, OSError, QippyError], deprecated.} =
     ## Opens the zip archive from a stream and reads its contents into
     ## archive.contents (clears any existing archive.contents entries).
     openStreamImpl(archive, stream)
 else:
   proc open*(
     archive: ZipArchive, stream: Stream
-  ) {.raises: [Defect, IOError, OSError, ZippyError], deprecated.} =
+  ) {.raises: [Defect, IOError, OSError, QippyError], deprecated.} =
     ## Opens the zip archive from a stream and reads its contents into
     ## archive.contents (clears any existing archive.contents entries).
     openStreamImpl(archive, stream)
@@ -370,11 +370,11 @@ proc toMsDos(time: times.Time): (uint16, uint16) =
 
 proc writeZipArchive*(
   archive: ZipArchive, path: string
-) {.raises: [IOError, ZippyError].} =
+) {.raises: [IOError, QippyError].} =
   ## Writes archive.contents to a zip file at path.
 
   if archive.contents.len == 0:
-    raise newException(ZippyError, "Zip archive has no contents")
+    raise newException(QippyError, "Zip archive has no contents")
 
   type Values = object
     offset, crc32, compressedLen, uncompressedLen: uint32
@@ -437,7 +437,7 @@ proc writeZipArchive*(
       try:
         values[path]
       except KeyError:
-        raise newException(ZippyError, "Unexpected error writing archive")
+        raise newException(QippyError, "Unexpected error writing archive")
 
     data.add(cast[array[4, uint8]](0x02014b50)) # Central directory signature
     data.add(cast[array[2, uint8]](63.uint16)) # Version made by
@@ -487,39 +487,39 @@ proc writeZipArchive*(
 
 proc extractAll*(
   archive: ZipArchive, dest: string
-) {.raises: [IOError, OSError, ZippyError], deprecated.} =
+) {.raises: [IOError, OSError, QippyError], deprecated.} =
   ## Extracts the files stored in archive to the destination directory.
   ## The path to the destination directory must exist.
   ## The destination directory itself must not exist (it is not overwitten).
   if dirExists(dest):
     raise newException(
-      ZippyError, "Destination " & dest & " already exists"
+      QippyError, "Destination " & dest & " already exists"
     )
 
   let (head, tail) = splitPath(dest)
   if tail != "" and not dirExists(head):
     raise newException(
-      ZippyError, "Path to destination " & dest & " does not exist"
+      QippyError, "Path to destination " & dest & " does not exist"
     )
 
   # Ensure we only raise exceptions we handle below
   proc writeContents(
     archive: ZipArchive, dest: string
-  ) {.raises: [IOError, OSError, ZippyError].} =
+  ) {.raises: [IOError, OSError, QippyError].} =
     for path, entry in archive.contents:
       if path.isAbsolute():
         raise newException(
-          ZippyError,
+          QippyError,
           "Extracting absolute paths is not supported (" & path & ")"
         )
       if path.startsWith("../") or path.startsWith(r"..\"):
         raise newException(
-          ZippyError,
+          QippyError,
           "Extracting paths starting with `..` is not supported (" & path & ")"
         )
       if "/../" in path or r"\..\" in path:
         raise newException(
-          ZippyError,
+          QippyError,
           "Extracting paths containing `/../` is not supported (" & path & ")"
         )
 
@@ -541,13 +541,13 @@ proc extractAll*(
   except OSError as e:
     removeDir(dest)
     raise e
-  except ZippyError as e:
+  except QippyError as e:
     removeDir(dest)
     raise e
 
 proc createZipArchive*(
   source, dest: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Creates an archive containing all of the files and directories inside
   ## source and writes the zip file to dest.
   let archive = ZipArchive()

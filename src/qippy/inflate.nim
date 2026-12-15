@@ -162,7 +162,7 @@ proc inflateBlock(
         let repeatZeroCount = b.readBits(7).int + 11
         i += repeatZeroCount
       else:
-        raise newException(ZippyError, "Invalid symbol")
+        raise newException(QippyError, "Invalid symbol")
 
       if i > hlit + hdist:
         failUncompress()
@@ -286,7 +286,7 @@ proc inflate*(dst: var string, src: ptr UncheckedArray[uint8], len, pos: int) =
     of 2: # Compressed with dynamic Huffman codes
       inflateBlock(dst, b, op, false)
     else:
-      raise newException(ZippyError, "Invalid block header")
+      raise newException(QippyError, "Invalid block header")
 
   dst.setLen(op)
 

@@ -1,24 +1,24 @@
-# Zippy
+# Qippy
 
-`nimble install zippy`
+`nimble install qippy`
 
 ![Github Actions](https://github.com/guzba/zippy/workflows/Github%20Actions/badge.svg)
 
-[API reference](https://guzba.github.io/zippy/)
+[API reference](https://guzba.github.io/qippy/)
 
-Zippy is an implementation of [DEFLATE](https://tools.ietf.org/html/rfc1951), [ZLIB](https://tools.ietf.org/html/rfc1950) and [GZIP](https://tools.ietf.org/html/rfc1952) data compression formats.
+Qippy is an implementation of [DEFLATE](https://tools.ietf.org/html/rfc1951), [ZLIB](https://tools.ietf.org/html/rfc1950) and [GZIP](https://tools.ietf.org/html/rfc1952) data compression formats.
 
-Zippy can also open [ZIP archives](https://en.wikipedia.org/wiki/Zip_(file_format)) (.zip) and [Tarballs](https://en.wikipedia.org/wiki/Tar_(computing)) (.tar, .tar.gz, .tgz, .taz).
+Qippy can also open [ZIP archives](https://en.wikipedia.org/wiki/Zip_(file_format)) (.zip) and [Tarballs](https://en.wikipedia.org/wiki/Tar_(computing)) (.tar, .tar.gz, .tgz, .taz).
 
 The goal of this library is to be a pure Nim implementation that is small, performant and dependency-free.
 
-To ensure Zippy is compatible with other implementations, `tests/validate.nim` can be run. This script verifies that data compressed by Zippy can be uncompressed by other implementations (and that other implementations can uncompress data compressed by Zippy).
+To ensure Qippy is compatible with other implementations, `tests/validate.nim` can be run. This script verifies that data compressed by Qippy can be uncompressed by other implementations (and that other implementations can uncompress data compressed by Qippy).
 
 This library works well using Nim's `--gc:arc` and `--gc:orc` as well as the default garbage collector. This library also works using both `nim c` and `nim cpp`, in addition to `--cc:vcc` on Windows.
 
 ## Examples
 
-Simple examples using Zippy can be found in the [examples/](https://github.com/guzba/zippy/blob/master/examples) folder.
+Simple examples using Qippy can be found in the [examples/](https://github.com/guzba/zippy/blob/master/examples) folder.
 
 * [HTTP client gzip](https://github.com/guzba/zippy/blob/master/examples/http_client.nim)
 * [HTTP server gzip](https://github.com/guzba/zippy/blob/master/examples/http_server.nim)
@@ -103,4 +103,4 @@ tor-list.gold .................... 244.424 ms    246.601 ms    ±1.630    x21
 
 `nimble test`
 
-To prevent Zippy from causing a crash or otherwise misbehaving on bad input data, a fuzzer has been run against it. You can run the fuzzer any time by running `nim c -r tests/fuzz.nim` and `nim c -r tests/stress.nim`
+To prevent Qippy from causing a crash or otherwise misbehaving on bad input data, a fuzzer has been run against it. You can run the fuzzer any time by running `nim c -r tests/fuzz.nim` and `nim c -r tests/stress.nim`

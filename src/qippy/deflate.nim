@@ -207,7 +207,7 @@ proc addNoCompressionBlock(
 
 proc deflate*(dst: var string, src: ptr UncheckedArray[uint8], len, level: int) =
   if level < -2 or level > 9:
-    raise newException(ZippyError, "Invalid compression level " & $level)
+    raise newException(QippyError, "Invalid compression level " & $level)
 
   var b: BitStreamWriter
   b.pos = dst.len

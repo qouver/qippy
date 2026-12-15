@@ -1,4 +1,4 @@
-import std/os, zippy/ziparchives, std/tables, std/strutils
+import std/os, qippy/ziparchives, std/tables, std/strutils
 
 when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
   var entries: OrderedTable[string, string]

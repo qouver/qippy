@@ -20,22 +20,22 @@ proc parseTarOctInt(s: string): int =
     else:
       parseOctInt(s[start ..< start + len])
   except ValueError:
-    raise currentExceptionAsZippyError()
+    raise currentExceptionAsQippyError()
 
 proc extractAll*(
   tarPath, dest: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Extracts the files stored in tarball to the destination directory.
   ## The path to the destination directory must exist.
   ## The destination directory itself must not exist (it is not overwitten).
   if dest == "" or dirExists(dest):
-    raise newException(ZippyError, "Destination " & dest & " already exists")
+    raise newException(QippyError, "Destination " & dest & " already exists")
 
   var (head, tail) = splitPath(dest)
   if tail == "": # For / at end of path
     (head, tail) = splitPath(head)
   if head != "" and not dirExists(head):
-    raise newException(ZippyError, "Path to " & dest & " does not exist")
+    raise newException(QippyError, "Path to " & dest & " does not exist")
 
   var uncompressed: string
   block:
@@ -119,7 +119,7 @@ proc extractAll*(
         elif typeflag in ['g', 'x'] or typeflag in {'A' .. 'Z'}:
           discard
         else:
-          raise newException(ZippyError, "Unsupported header type " & typeflag)
+          raise newException(QippyError, "Unsupported header type " & typeflag)
 
       pos += (size + 511) and not 511
 
@@ -137,6 +137,6 @@ proc extractAll*(
   except OSError as e:
     removeDir(dest)
     raise e
-  except ZippyError as e:
+  except QippyError as e:
     removeDir(dest)
     raise e

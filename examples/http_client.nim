@@ -1,4 +1,4 @@
-import httpclient, strformat, zippy
+import httpclient, strformat, qippy
 
 let client = newHttpClient()
 client.headers = newHttpHeaders({"Accept-Encoding": "gzip"})

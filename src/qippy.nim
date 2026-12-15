@@ -1,5 +1,5 @@
-import zippy/adler32, zippy/common, zippy/crc, zippy/deflate,
-    zippy/gzip, zippy/inflate, zippy/internal
+import qippy/adler32, qippy/common, qippy/crc, qippy/deflate,
+    qippy/gzip, qippy/inflate, qippy/internal
 
 when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
   import std/sysrand
@@ -13,7 +13,7 @@ proc compress*(
   len: int,
   level = DefaultCompression,
   dataFormat = dfGzip
-): string {.raises: [ZippyError].} =
+): string {.raises: [QippyError].} =
   ## Compresses src and returns the compressed data.
   let src = cast[ptr UncheckedArray[uint8]](src)
 
@@ -30,7 +30,7 @@ proc compress*(
         when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
           var urand: array[1, uint8]
           if not urandom(urand):
-            raise newException(ZippyError, "Failed to generate random number")
+            raise newException(QippyError, "Failed to generate random number")
           (urand[0] mod 26).int
         else:
           let now = getTime()
@@ -81,27 +81,27 @@ proc compress*(
     deflate(result, src, len, level)
 
   else:
-    raise newException(ZippyError, "Invalid data format " & $dfDetect)
+    raise newException(QippyError, "Invalid data format " & $dfDetect)
 
 proc compress*(
   src: string,
   level = DefaultCompression,
   dataFormat = dfGzip
-): string {.raises: [ZippyError].} =
+): string {.raises: [QippyError].} =
   compress(src.cstring, src.len, level, dataFormat)
 
 proc compress*(
   src: seq[uint8],
   level = DefaultCompression,
   dataFormat = dfGzip
-): seq[uint8] {.raises: [ZippyError].} =
+): seq[uint8] {.raises: [QippyError].} =
   cast[seq[uint8]](compress(cast[string](src).cstring, src.len, level, dataFormat))
 
 proc uncompress*(
   src: pointer,
   len: int,
   dataFormat = dfDetect
-): string {.raises: [ZippyError].} =
+): string {.raises: [QippyError].} =
   ## Uncompresses src and returns the uncompressed data.
   let src = cast[ptr UncheckedArray[uint8]](src)
 
@@ -122,7 +122,7 @@ proc uncompress*(
     ):
       return uncompress(src, len, dfZlib)
 
-    raise newException(ZippyError, "Unable to detect compressed data format")
+    raise newException(QippyError, "Unable to detect compressed data format")
 
   of dfGzip:
     uncompressGzip(result, src, len)
@@ -138,16 +138,16 @@ proc uncompress*(
       cinfo = cmf shr 4
 
     if cm != 8: # DEFLATE
-      raise newException(ZippyError, "Unsupported compression method")
+      raise newException(QippyError, "Unsupported compression method")
 
     if cinfo > 7.uint8:
-      raise newException(ZippyError, "Invalid compression info")
+      raise newException(QippyError, "Invalid compression info")
 
     if ((cmf.uint16 * 256) + flg.uint16) mod 31 != 0:
-      raise newException(ZippyError, "Invalid header")
+      raise newException(QippyError, "Invalid header")
 
     if (flg and 0b00100000) != 0: # FDICT
-      raise newException(ZippyError, "Preset dictionary is not yet supported")
+      raise newException(QippyError, "Preset dictionary is not yet supported")
 
     inflate(result, src, len, 2)
 
@@ -159,7 +159,7 @@ proc uncompress*(
     )
 
     if checksum != adler32(result):
-      raise newException(ZippyError, "Checksum verification failed")
+      raise newException(QippyError, "Checksum verification failed")
 
   of dfDeflate:
     inflate(result, src, len, 0)
@@ -167,11 +167,11 @@ proc uncompress*(
 proc uncompress*(
   src: string,
   dataFormat = dfDetect
-): string {.raises: [ZippyError].} =
+): string {.raises: [QippyError].} =
   uncompress(src.cstring, src.len, dataFormat)
 
 proc uncompress*(
   src: seq[uint8],
   dataFormat = dfDetect
-): seq[uint8] {.raises: [ZippyError].} =
+): seq[uint8] {.raises: [QippyError].} =
   cast[seq[uint8]](uncompress(cast[string](src).cstring, src.len, dataFormat))

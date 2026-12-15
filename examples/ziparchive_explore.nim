@@ -1,4 +1,4 @@
-import zippy/ziparchives
+import qippy/ziparchives
 
 # Open the zip archive. This only reads the records metadata,
 # it does not read the entire archive into memory.

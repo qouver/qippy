@@ -2,7 +2,7 @@ import common, std/bitops, std/os, std/strutils
 
 const allowSimd* =
   when (NimMajor, NimMinor, NimPatch) >= (1, 2, 0):
-    not defined(zippyNoSimd) and not defined(tcc)
+    not defined(qippyNoSimd) and not defined(tcc)
   else:
     false
 
@@ -189,13 +189,13 @@ const
   ]
 
 template failUncompress*() =
-  raise newException(ZippyError, "Invalid buffer, unable to uncompress")
+  raise newException(QippyError, "Invalid buffer, unable to uncompress")
 
 template failCompress*() =
-  raise newException(ZippyError, "Unexpected error while compressing")
+  raise newException(QippyError, "Unexpected error while compressing")
 
 template failArchiveEOF*() =
-  raise newException(ZippyError, "Unexpected EOF, invalid archive?")
+  raise newException(QippyError, "Unexpected EOF, invalid archive?")
 
 when defined(release):
   {.push checks: off.}
@@ -293,16 +293,16 @@ proc parseFilePermissions*(permissions: uint32): set[FilePermission] =
 
 proc verifyPathIsSafeToExtract*(path: string) =
   if path.isAbsolute():
-    raise newException(ZippyError, "Absolute path not allowed: " & path)
+    raise newException(QippyError, "Absolute path not allowed: " & path)
 
   if path == "..":
-    raise newException(ZippyError, "Path .. not allowed: " & path)
+    raise newException(QippyError, "Path .. not allowed: " & path)
 
   if path.startsWith("../") or path.startsWith(r"..\"):
-    raise newException(ZippyError, "Path ../ not allowed: " & path)
+    raise newException(QippyError, "Path ../ not allowed: " & path)
 
   if "/../" in path or r"\..\" in path:
-    raise newException(ZippyError, "Path /../ not allowed: " & path)
+    raise newException(QippyError, "Path /../ not allowed: " & path)
 
 # Nim std/os is missing a openArray[char] writeFile
 proc writeFile*(filename: string, content: openArray[char]) =
@@ -318,10 +318,10 @@ proc writeFile*(filename: string, content: openArray[char]) =
   else:
     raise newException(IOError, "cannot open: " & filename)
 
-template currentExceptionAsZippyError*(): untyped =
-  ## Gets the current exception and returns it as a ZippyError with stack trace.
+template currentExceptionAsQippyError*(): untyped =
+  ## Gets the current exception and returns it as a QippyError with stack trace.
   let e = getCurrentException()
-  newException(ZippyError, e.getStackTrace & e.msg, e)
+  newException(QippyError, e.getStackTrace & e.msg, e)
 
 when defined(amd64):
   # Runtime check if SSE 4.1 and PCLMULQDQ are available

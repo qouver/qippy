@@ -1,4 +1,4 @@
-import zippy/ziparchives, std/tables
+import qippy/ziparchives, std/tables
 
 # This example shows how to easily create an in-memory zip archive that can be
 # written to disk or uploaded to a server, etc.

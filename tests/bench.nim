@@ -1,4 +1,4 @@
-import benchy, std/strformat, zip/zlib, zippy
+import benchy, std/strformat, zip/zlib, qippy
 
 const
   zs = [
@@ -25,7 +25,7 @@ echo "https://github.com/guzba/zippy compress [best speed]"
 for gold in golds:
   let uncompressed = readFile(&"tests/data/{gold}")
   timeIt gold:
-    discard zippy.compress(uncompressed, BestSpeed, dataFormat = dfDeflate)
+    discard qippy.compress(uncompressed, BestSpeed, dataFormat = dfDeflate)
 
 echo "https://github.com/nim-lang/zip compress [best speed]" # Requires zlib1.dll
 for gold in golds:
@@ -37,7 +37,7 @@ echo "https://github.com/guzba/zippy compress [default]"
 for gold in golds:
   let uncompressed = readFile(&"tests/data/{gold}")
   timeIt gold:
-    discard zippy.compress(uncompressed, dataFormat = dfDeflate)
+    discard qippy.compress(uncompressed, dataFormat = dfDeflate)
 
 echo "https://github.com/nim-lang/zip compress [default]" # Requires zlib1.dll
 for gold in golds:
@@ -49,7 +49,7 @@ for gold in golds:
 # for gold in golds:
 #   let uncompressed = readFile(&"tests/data/{gold}")
 #   timeIt gold:
-#     discard zippy.compress(uncompressed, BestCompression, dfDeflate)
+#     discard qippy.compress(uncompressed, BestCompression, dfDeflate)
 
 # echo "https://github.com/nim-lang/zip compress [best compression]" # Requires zlib1.dll
 # for gold in golds:
@@ -61,7 +61,7 @@ echo "https://github.com/guzba/zippy uncompress"
 for z in zs:
   let compressed = readFile(&"tests/data/{z}")
   timeIt z:
-    discard zippy.uncompress(compressed)
+    discard qippy.uncompress(compressed)
 
 echo "https://github.com/nim-lang/zip uncompress" # Requires zlib1.dll
 for z in zs:

@@ -1,4 +1,4 @@
-import std/random, std/strformat, zippy
+import std/random, std/strformat, qippy
 
 randomize()
 
@@ -23,11 +23,11 @@ for i in 0 ..< 10_000:
   echo &"{i} {file} {pos} {value.uint8}"
   try:
     doAssert uncompress(compressed).len > 0
-  except ZippyError:
+  except QippyError:
     discard
 
   compressed = compressed[0 ..< pos]
   try:
     doAssert uncompress(compressed).len > 0
-  except ZippyError:
+  except QippyError:
     discard

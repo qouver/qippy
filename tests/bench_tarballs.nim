@@ -1,4 +1,4 @@
-import benchy, std/tables, untar, zippy/tarballs
+import benchy, std/tables, untar, qippy/tarballs
 
 timeIt "untar":
   let tarFile = newTarFile("tests/data/tarballs/julia-1.7.1.tar.gz")
@@ -7,7 +7,7 @@ timeIt "untar":
   for info, contents in tarFile.walk:
     inc i
 
-timeIt "zippy":
+timeIt "qippy":
   let tarball = Tarball()
   tarball.open("tests/data/tarballs/julia-1.7.1.tar.gz")
 

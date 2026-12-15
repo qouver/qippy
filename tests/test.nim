@@ -1,4 +1,4 @@
-import std/strformat, zippy
+import std/strformat, qippy
 
 const
   gzs = [

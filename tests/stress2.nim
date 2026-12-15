@@ -1,4 +1,4 @@
-import std/random, std/times, zip/zlib, zippy
+import std/random, std/times, zip/zlib, qippy
 
 let gold = readFile("tests/data/rfctest3.gold")
 
@@ -16,5 +16,5 @@ for i in 0 ..< 10000:
   for level in [1, -1]: # BestSpeed and Default
     var
       compressed = zlib.compress(data, level = level, stream = GZIP_STREAM)
-      uncompressed = zippy.uncompress(compressed)
+      uncompressed = qippy.uncompress(compressed)
     doAssert uncompressed == data

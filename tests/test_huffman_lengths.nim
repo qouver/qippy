@@ -1,4 +1,4 @@
-import std/bitops, zippy
+import std/bitops, qippy
 
 # Every byte value equally often, between copies with geometric lengths, puts
 # more than 255 symbols at one Huffman code length (overflowed a uint8 count).

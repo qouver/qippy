@@ -11,7 +11,7 @@ type
     pos*, bitPos*: int
 
 template failEndOfBuffer*() =
-  raise newException(ZippyError, "Cannot read further, at end of buffer")
+  raise newException(QippyError, "Cannot read further, at end of buffer")
 
 when defined(release):
   {.push checks: off.}
@@ -51,7 +51,7 @@ proc readBits*(
 
 proc readBytes*(b: var BitStreamReader, dst: pointer, len: int) =
   if b.bitsBuffered mod 8 != 0:
-    raise newException(ZippyError, "Must be at a byte boundary")
+    raise newException(QippyError, "Must be at a byte boundary")
 
   let offset = b.bitsBuffered div 8
   if b.pos - offset + len > b.len:
@@ -98,7 +98,7 @@ proc addBytes*(
   srcPos, len: int
 ) =
   if b.bitPos != 0:
-    raise newException(ZippyError, "Must be at a byte boundary")
+    raise newException(QippyError, "Must be at a byte boundary")
 
   if b.pos + len > dst.len:
     dst.setLen(b.pos + len)

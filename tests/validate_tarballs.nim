@@ -1,4 +1,4 @@
-import std/os, std/tables, untar, zippy/internal, zippy/tarballs
+import std/os, std/tables, untar, qippy/internal, qippy/tarballs
 
 proc trim(s: string): string =
   for i in 0 ..< s.len:

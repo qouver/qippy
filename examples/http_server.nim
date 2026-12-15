@@ -1,4 +1,4 @@
-import asyncdispatch, asynchttpserver, zippy
+import asyncdispatch, asynchttpserver, qippy
 
 let server = newAsyncHttpServer()
 

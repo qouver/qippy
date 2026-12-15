@@ -1,5 +1,5 @@
 import common, internal, std/os, std/streams, std/strutils, std/tables,
-    std/times, zippy
+    std/times, qippy
 
 type
   EntryKind* = enum
@@ -21,7 +21,7 @@ type
 proc addDir(tarball: Tarball, base, relative: string) =
   if not (fileExists(base / relative) or dirExists(base / relative)):
     raise newException(
-      ZippyError,
+      QippyError,
       "Path " & (base / relative) & " does not exist"
     )
 
@@ -44,11 +44,11 @@ proc addDir(tarball: Tarball, base, relative: string) =
 
 proc addDir*(
   tarball: Tarball, dir: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Recursively adds all of the files and directories inside dir to tarball.
   if splitFile(dir).ext.len > 0:
     raise newException(
-      ZippyError,
+      QippyError,
       "Error adding dir " & dir & " to tarball, appears to be a file?"
     )
 
@@ -60,7 +60,7 @@ proc clear*(tarball: Tarball) {.raises: [].} =
 
 template failEOF() =
   raise newException(
-    ZippyError, "Attempted to read past end of file, corrupted tarball?"
+    QippyError, "Attempted to read past end of file, corrupted tarball?"
   )
 
 proc openStreamImpl(
@@ -83,7 +83,7 @@ proc openStreamImpl(
       of 0x8B:
         tarballFormat = tfGzip
       else:
-        raise newException(ZippyError, "Unsupported tarball format")
+        raise newException(QippyError, "Unsupported tarball format")
     else:
       tarballFormat = tfUncompressed
 
@@ -115,20 +115,20 @@ proc openStreamImpl(
           parseOctInt(header[124 .. 134])
         except ValueError:
           raise newException(
-            ZippyError, "Unexpected error while opening tarball"
+            QippyError, "Unexpected error while opening tarball"
           )
       lastModified = try:
           parseOctInt(header[136 .. 146])
         except ValueError:
           raise newException(
-            ZippyError, "Unexpected error while opening tarball"
+            QippyError, "Unexpected error while opening tarball"
           )
       typeFlag = header[156]
       fileMode = try:
           parseOctInt(header[100 ..< 106])
         except ValueError:
           raise newException(
-            ZippyError, "Unexpected error while opening tarball (mode)"
+            QippyError, "Unexpected error while opening tarball (mode)"
           )
       fileNamePrefix =
         if header[257 ..< 263] == "ustar\0":
@@ -159,14 +159,14 @@ proc openStreamImpl(
 when (NimMajor, NimMinor, NimPatch) >= (1, 4, 0):
   proc open*(
     tarball: Tarball, stream: Stream, tarballFormat = tfDetect
-  ) {.raises: [IOError, OSError, ZippyError], deprecated.} =
+  ) {.raises: [IOError, OSError, QippyError], deprecated.} =
     ## Opens the zip archive from a stream and reads its contents into
     ## archive.contents (clears any existing archive.contents entries).
     openStreamImpl(tarball, stream, tarballFormat)
 else:
   proc open*(
     tarball: Tarball, stream: Stream, tarballFormat = tfDetect
-  ) {.raises: [Defect, IOError, OSError, ZippyError], deprecated.} =
+  ) {.raises: [Defect, IOError, OSError, QippyError], deprecated.} =
     ## Opens the zip archive from a stream and reads its contents into
     ## archive.contents (clears any existing archive.contents entries).
     openStreamImpl(tarball, stream, tarballFormat)
@@ -181,12 +181,12 @@ proc openPathImpl(tarball: Tarball, path: string) =
   of ".gz", ".taz", ".tgz":
     tarball.open(stream, tfGzip)
   else:
-    raise newException(ZippyError, "Unsupported tarball extension " & ext)
+    raise newException(QippyError, "Unsupported tarball extension " & ext)
 
 when (NimMajor, NimMinor, NimPatch) >= (1, 4, 0):
   proc open*(
     tarball: Tarball, path: string
-  ) {.raises: [IOError, OSError, ZippyError], deprecated.} =
+  ) {.raises: [IOError, OSError, QippyError], deprecated.} =
     ## Opens the tarball file located at path and reads its contents into
     ## tarball.contents (clears any existing tarball.contents entries).
     ## Supports .tar, .tar.gz, .taz and .tgz file extensions.
@@ -194,7 +194,7 @@ when (NimMajor, NimMinor, NimPatch) >= (1, 4, 0):
 else:
   proc open*(
     tarball: Tarball, path: string
-  ) {.raises: [Defect, IOError, OSError, ZippyError], deprecated.} =
+  ) {.raises: [Defect, IOError, OSError, QippyError], deprecated.} =
     ## Opens the tarball file located at path and reads its contents into
     ## tarball.contents (clears any existing tarball.contents entries).
     ## Supports .tar, .tar.gz, .taz and .tgz file extensions.
@@ -202,13 +202,13 @@ else:
 
 proc writeTarball*(
   tarball: Tarball, path: string
-) {.raises: [IOError, ZippyError].} =
+) {.raises: [IOError, QippyError].} =
   ## Writes tarball.contents to a tarball file at path. Uses the path's file
   ## extension to determine the tarball format. Supports .tar, .tar.gz, .taz
   ## and .tgz file extensions.
 
   if tarball.contents.len == 0:
-    raise newException(ZippyError, "Tarball has no contents")
+    raise newException(QippyError, "Tarball has no contents")
 
   var data = ""
 
@@ -217,12 +217,12 @@ proc writeTarball*(
 
     if head.len >= 155:
       raise newException(
-        ZippyError,
+        QippyError,
         "File path " & head & " too long, must be < 155 characters"
       )
     if tail.len >= 100:
       raise newException(
-        ZippyError,
+        QippyError,
         "File name " & tail & " too long, must be < 100 characters"
       )
 
@@ -268,43 +268,43 @@ proc writeTarball*(
     # Tarball compressed using gzip
     writeFile(path, compress(data, DefaultCompression, dfGzip))
   else:
-    raise newException(ZippyError, "Unsupported tarball extension " & ext)
+    raise newException(QippyError, "Unsupported tarball extension " & ext)
 
 proc extractAll*(
   tarball: Tarball, dest: string
-) {.raises: [IOError, OSError, ZippyError], deprecated.} =
+) {.raises: [IOError, OSError, QippyError], deprecated.} =
   ## Extracts the files stored in tarball to the destination directory.
   ## The path to the destination directory must exist.
   ## The destination directory itself must not exist (it is not overwitten).
   if dirExists(dest):
     raise newException(
-      ZippyError, "Destination " & dest & " already exists"
+      QippyError, "Destination " & dest & " already exists"
     )
 
   let (head, tail) = splitPath(dest)
   if tail != "" and not dirExists(head):
     raise newException(
-      ZippyError, "Path to destination " & dest & " does not exist"
+      QippyError, "Path to destination " & dest & " does not exist"
     )
 
   # Ensure we only raise exceptions we handle below
   proc writeContents(
     tarball: Tarball, dest: string
-  ) {.raises: [IOError, OSError, ZippyError].} =
+  ) {.raises: [IOError, OSError, QippyError].} =
     for path, entry in tarball.contents:
       if path.isAbsolute():
         raise newException(
-          ZippyError,
+          QippyError,
           "Extracting absolute paths is not supported (" & path & ")"
         )
       if path.startsWith("../") or path.startsWith(r"..\"):
         raise newException(
-          ZippyError,
+          QippyError,
           "Extracting paths starting with `..` is not supported (" & path & ")"
         )
       if "/../" in path or r"\..\" in path:
         raise newException(
-          ZippyError,
+          QippyError,
           "Extracting paths containing `/../` is not supported (" & path & ")"
         )
 
@@ -326,13 +326,13 @@ proc extractAll*(
   except OSError as e:
     removeDir(dest)
     raise e
-  except ZippyError as e:
+  except QippyError as e:
     removeDir(dest)
     raise e
 
 proc createTarball*(
   source, dest: string
-) {.raises: [IOError, OSError, ZippyError].} =
+) {.raises: [IOError, OSError, QippyError].} =
   ## Creates a tarball containing all of the files and directories inside
   ## source and writes the tarball file to dest. Uses the dest path's file
   ## extension to determine the tarball format. Supports .tar, .tar.gz, .taz
