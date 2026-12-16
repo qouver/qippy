@@ -14,7 +14,7 @@ proc encodeLz77*(
   metadata: var BlockMetadata,
   src: ptr UncheckedArray[uint8],
   blockStart, blockLen: int
-) =
+) {.raises: [].} =
 
   template addLiteral(start, length: int) =
     for i in 0 ..< length:

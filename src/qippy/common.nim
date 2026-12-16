@@ -10,3 +10,4 @@ const
   BestCompression* = 9
   DefaultCompression* = -1
   HuffmanOnly* = -2
+  DefaultMaxDecompressedSize* = 1 shl 30 ## Default cap on decompressed output: 1 GiB

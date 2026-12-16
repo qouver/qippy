@@ -1,4 +1,4 @@
-import common, crc, internal, std/memfiles, std/os, std/strutils, std/tables,
+import common, crc, internal, qippy/inflate, std/memfiles, std/os, std/strutils, std/tables,
     std/times, std/unicode, ziparchives_v1, qippy, std/sequtils
 
 export common, ziparchives_v1
@@ -37,7 +37,8 @@ iterator walkFiles*(reader: ZipArchiveReader): string =
       yield record.path
 
 proc extractFile*(
-  reader: ZipArchiveReader, path: string
+  reader: ZipArchiveReader, path: string,
+  maxSize = DefaultMaxDecompressedSize
 ): string {.raises: [QippyError].} =
 
   template failNoFileRecord() =
@@ -76,6 +77,9 @@ proc extractFile*(
   if pos + record.compressedSize > reader.memFile.size:
     failArchiveEOF()
 
+  if record.compressedSize > maxSize or record.uncompressedSize > maxSize:
+    raise newException(QippyError, "Archive entry exceeds the size limit: " & path)
+
   case record.kind:
   of FileRecord:
     if compressionMethod == 0: # No compression
@@ -83,7 +87,8 @@ proc extractFile*(
         result.setLen(record.compressedSize)
         copyMem(result[0].addr, src[pos].addr, record.compressedSize)
     elif compressionMethod == 8: # Deflate
-      result = uncompress(src[pos].addr, record.compressedSize, dfDeflate)
+      inflate(result, cast[ptr UncheckedArray[uint8]](src[pos].addr),
+        record.compressedSize, 0, maxSize)
     else:
       raise newException(QippyError, "Unsupported archive, compression method")
   of DirectoryRecord:
@@ -400,7 +405,8 @@ proc openZipArchive*(
     raise e
 
 proc extractAll*(
-  zipPath, dest: string
+  zipPath, dest: string,
+  maxSize = DefaultMaxDecompressedSize
 ) {.raises: [IOError, OSError, QippyError].} =
   ## Extracts the files stored in archive to the destination directory.
   ## The path to the destination directory must exist.
@@ -430,7 +436,7 @@ proc extractAll*(
         createDir(dest / record.path)
       of FileRecord:
         createDir(dest / splitFile(record.path).dir)
-        writeFile(dest / record.path, reader.extractFile(record.path))
+        writeFile(dest / record.path, reader.extractFile(record.path, maxSize))
         setFilePermissions(dest / record.path, record.filePermissions)
 
     # Set last modification time as a second pass otherwise directories get

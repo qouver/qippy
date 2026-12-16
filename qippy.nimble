@@ -1,8 +1,8 @@
-version       = "0.1.0"
+version       = "0.2.0"
 author        = "Ryan Oldenburg"
 description   = "Pure Nim implementation of deflate, zlib, gzip and zip."
 license       = "MIT"
 
 srcDir = "src"
 
-requires "nim >= 1.0.10"
+requires "nim >= 2.2.6"

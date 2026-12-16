@@ -200,19 +200,19 @@ template failArchiveEOF*() =
 when defined(release):
   {.push checks: off.}
 
-proc read16*(src: ptr UncheckedArray[uint8], ip: int): uint16 {.inline.} =
+proc read16*(src: ptr UncheckedArray[uint8], ip: int): uint16 {.inline, raises: [].} =
   copyMem(result.addr, src[ip].unsafeAddr, 2)
 
-proc read32*(src: ptr UncheckedArray[uint8], ip: int): uint32 {.inline.} =
+proc read32*(src: ptr UncheckedArray[uint8], ip: int): uint32 {.inline, raises: [].} =
   copyMem(result.addr, src[ip].unsafeAddr, 4)
 
-proc read64*(src: ptr UncheckedArray[uint8], ip: int): uint64 {.inline.} =
+proc read64*(src: ptr UncheckedArray[uint8], ip: int): uint64 {.inline, raises: [].} =
   copyMem(result.addr, src[ip].unsafeAddr, 8)
 
-proc write64*(dst: ptr UncheckedArray[uint8], op: int, v: uint64) {.inline.} =
+proc write64*(dst: ptr UncheckedArray[uint8], op: int, v: uint64) {.inline, raises: [].} =
   copyMem(dst[op].unsafeAddr, v.unsafeAddr, 8)
 
-proc copy64*(dst, src: ptr UncheckedArray[uint8], op, ip: int) {.inline.} =
+proc copy64*(dst, src: ptr UncheckedArray[uint8], op, ip: int) {.inline, raises: [].} =
   write64(dst, op, read64(src, ip))
 
 proc read16*(s: string, pos: int): uint16 {.inline.} =
@@ -221,7 +221,7 @@ proc read16*(s: string, pos: int): uint16 {.inline.} =
 proc read32*(s: string, pos: int): uint32 {.inline.} =
   copyMem(result.addr, s[pos].unsafeAddr, 4)
 
-proc distanceCodeIndex*(value: uint16): uint16 =
+proc distanceCodeIndex*(value: uint16): uint16 {.raises: [].} =
   const distanceCodes = [
     0.uint8, 1, 2, 3, 4, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
     8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9,
@@ -251,7 +251,7 @@ proc distanceCodeIndex*(value: uint16): uint16 =
 proc determineMatchLength*(
   src: ptr UncheckedArray[uint8],
   s1, s2, limit: int
-): int {.inline.} =
+): int {.inline, raises: [].} =
   var
     s1 = s1
     s2 = s2
@@ -269,10 +269,10 @@ proc determineMatchLength*(
     inc s2
     inc result
 
-proc toUnixPath*(path: string): string =
+proc toUnixPath*(path: string): string {.raises: [].} =
   path.replace('\\', '/')
 
-proc parseFilePermissions*(permissions: uint32): set[FilePermission] =
+proc parseFilePermissions*(permissions: uint32): set[FilePermission] {.raises: [].} =
   if defined(windows) or permissions == 0:
     # Ignore file permissions on Windows. If they are absent (.zip made on
     # Windows for example), set default permissions.
@@ -291,7 +291,7 @@ proc parseFilePermissions*(permissions: uint32): set[FilePermission] =
     if (permissions and TOWRITE) != 0: result.incl(fpOthersWrite)
     if (permissions and TOEXEC) != 0: result.incl(fpOthersExec)
 
-proc verifyPathIsSafeToExtract*(path: string) =
+proc verifyPathIsSafeToExtract*(path: string) {.raises: [QippyError].} =
   if path.isAbsolute():
     raise newException(QippyError, "Absolute path not allowed: " & path)
 
@@ -305,7 +305,7 @@ proc verifyPathIsSafeToExtract*(path: string) =
     raise newException(QippyError, "Path /../ not allowed: " & path)
 
 # Nim std/os is missing a openArray[char] writeFile
-proc writeFile*(filename: string, content: openArray[char]) =
+proc writeFile*(filename: string, content: openArray[char]) {.raises: [IOError, OSError].} =
   ## Opens a file named `filename` for writing. Then writes the
   ## `content` completely to the file and closes the file afterwards.
   ## Raises an IO exception in case of an error.
@@ -325,7 +325,7 @@ template currentExceptionAsQippyError*(): untyped =
 
 when defined(amd64):
   # Runtime check if SSE 4.1 and PCLMULQDQ are available
-  proc cpuid*(eaxi, ecxi: int32): tuple[eax, ebx, ecx, edx: int32] =
+  proc cpuid*(eaxi, ecxi: int32): tuple[eax, ebx, ecx, edx: int32] {.raises: [].} =
     when defined(vcc):
       proc cpuid(cpuInfo: ptr int32, functionId, subFunctionId: int32)
         {.cdecl, importc: "__cpuidex", header: "intrin.h".}

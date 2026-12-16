@@ -4,8 +4,9 @@ proc uncompressGzip*(
   dst: var string,
   src: ptr UncheckedArray[uint8],
   len: int,
-  trustSize = false
-) =
+  trustSize = false,
+  maxSize = DefaultMaxDecompressedSize
+) {.raises: [QippyError].} =
   # Assumes the gzip src data only contains one file.
   if len < 18:
     failUncompress()
@@ -69,13 +70,16 @@ proc uncompressGzip*(
     if isize > int.high.uint32:
       raise newException(QippyError, "Uncompressed size exceeds max string len")
 
+  if isize.int > maxSize:
+    raise newException(QippyError, "Decompressed data exceeds the size limit")
+
   if trustSize:
     when sizeof(int) == 4:
       dst.setLen(isize)
     else:
       dst.setLen(isize + 16) # Leave some room to write past the end
 
-  inflate(dst, src, len, pos)
+  inflate(dst, src, len, pos, maxSize)
 
   if checksum != crc32(dst):
     raise newException(QippyError, "Checksum verification failed")

@@ -16,7 +16,7 @@ template failEndOfBuffer*() =
 when defined(release):
   {.push checks: off.}
 
-proc fillBitBuffer*(b: var BitStreamReader) {.inline.} =
+proc fillBitBuffer*(b: var BitStreamReader) {.inline, raises: [QippyError].} =
   let
     bufferBitSize = sizeof(b.bitBuffer).uint * 8
     bytesNeeded = cast[int]((bufferBitSize - cast[uint](b.bitsBuffered)) div 8)
@@ -39,7 +39,7 @@ proc readBits*(
   b: var BitStreamReader,
   bits: int,
   fillBitBuffer: static[bool] = true
-): uint16 {.inline.} =
+): uint16 {.inline, raises: [QippyError].} =
   assert bits >= 0 and bits <= 16
 
   when fillBitBuffer:
@@ -49,7 +49,7 @@ proc readBits*(
   b.bitBuffer = b.bitBuffer shr bits
   b.bitsBuffered -= bits # Can go negative if we've read past the end
 
-proc readBytes*(b: var BitStreamReader, dst: pointer, len: int) =
+proc readBytes*(b: var BitStreamReader, dst: pointer, len: int) {.raises: [QippyError].} =
   if b.bitsBuffered mod 8 != 0:
     raise newException(QippyError, "Must be at a byte boundary")
 
@@ -63,7 +63,7 @@ proc readBytes*(b: var BitStreamReader, dst: pointer, len: int) =
   b.bitsBuffered = 0
   b.bitBuffer = 0
 
-proc skipRemainingBitsInCurrentByte*(b: var BitStreamReader) =
+proc skipRemainingBitsInCurrentByte*(b: var BitStreamReader) {.raises: [QippyError].} =
   let mod8 = b.bitsBuffered mod 8
   if mod8 != 0:
     b.bitsBuffered -= mod8
@@ -78,7 +78,7 @@ proc addBits*(
   dst: var string,
   value: uint32,
   bitLen: int
-) =
+) {.raises: [].} =
   assert bitLen >= 0 and bitLen <= 32
 
   if b.pos + 8 > dst.len:
@@ -96,7 +96,7 @@ proc addBytes*(
   dst: var string,
   src: ptr UncheckedArray[uint8],
   srcPos, len: int
-) =
+) {.raises: [QippyError].} =
   if b.bitPos != 0:
     raise newException(QippyError, "Must be at a byte boundary")
 

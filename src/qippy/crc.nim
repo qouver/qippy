@@ -50,7 +50,7 @@ proc crc32(src: pointer, len: int, crc32: uint32): uint32 =
   for j in i ..< len:
     result = crcTables[0][(result xor src[j]) and 255] xor (result shr 8)
 
-proc crc32*(src: pointer, len: int): uint32 =
+proc crc32*(src: pointer, len: int): uint32 {.raises: [].} =
   let src = cast[ptr UncheckedArray[uint8]](src)
 
   var pos: int
@@ -66,7 +66,7 @@ proc crc32*(src: pointer, len: int): uint32 =
         result = not crc32_sse41_pcmul(src[0].addr, simdLen, not result)
         pos += simdLen
     elif defined(arm64) and defined(macosx): # M1 has CRC32*, Pi 3, 4 does not
-      return crc32_armv8a_crypto(src, len)
+      return crc32Armv8aCrypto(src, len)
 
   if pos < len:
     result = not crc32(src[pos].addr, len - pos, not result)

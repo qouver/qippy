@@ -42,7 +42,7 @@ when defined(amd64):
 
   {.pop.}
 
-  proc adler32_ssse3*(src: pointer, len: int): uint32 =
+  proc adler32_ssse3*(src: pointer, len: int): uint32 {.raises: [QippyError].} =
     if len == 0:
       return 1
 
@@ -132,10 +132,10 @@ elif defined(arm64):
 
   func vmovq_n_u32(a: uint32): uint32x4
   func vmovq_n_u16(a: uint16): uint16x8
-  func vld1q_u32(p: ptr uint32): uint32x4
-  func vld1q_lane_u32(p: ptr uint32, v: uint32x4, lane: int): uint32x4
-  func vld1q_u8(p: ptr uint8): uint8x16
-  func vld1_u16(p: ptr uint16): uint16x4
+  func vld1qU32(p: ptr uint32): uint32x4 {.importc: "vld1q_u32".}
+  func vld1qLaneU32(p: ptr uint32, v: uint32x4, lane: int): uint32x4 {.importc: "vld1q_lane_u32".}
+  func vld1qU8(p: ptr uint8): uint8x16 {.importc: "vld1q_u8".}
+  func vld1U16(p: ptr uint16): uint16x4 {.importc: "vld1_u16".}
   func vaddq_u32(a, b: uint32x4): uint32x4
   func vpaddlq_u8(a: uint8x16): uint16x8
   func vpadalq_u8(a: uint16x8, b: uint8x16): uint16x8
@@ -154,23 +154,23 @@ elif defined(arm64):
 
   {.pop.}
 
-  template vld1q_u32(p: pointer): uint32x4 =
-    vld1q_u32(cast[ptr uint32](p))
+  template vld1qU32(p: pointer): uint32x4 =
+    vld1qU32(cast[ptr uint32](p))
 
-  template vld1q_lane_u32(
+  template vld1qLaneU32(
     p: pointer,
     v: uint32x4,
     lane: int
   ): uint32x4 =
-    vld1q_lane_u32(cast[ptr uint32](p), v, lane)
+    vld1qLaneU32(cast[ptr uint32](p), v, lane)
 
-  template vld1q_u8(p: pointer): uint8x16 =
-    vld1q_u8(cast[ptr uint8](p))
+  template vld1qU8(p: pointer): uint8x16 =
+    vld1qU8(cast[ptr uint8](p))
 
-  template vld1_u16(p: pointer): uint16x4 =
-    vld1_u16(cast[ptr uint16](p))
+  template vld1U16(p: pointer): uint16x4 =
+    vld1U16(cast[ptr uint16](p))
 
-  proc adler32_neon*(src: pointer, len: int): uint32 =
+  proc adler32Neon*(src: pointer, len: int): uint32 {.raises: [QippyError].} =
     if len == 0:
       return 1
 
@@ -196,21 +196,21 @@ elif defined(arm64):
     var wtf1, wtf2, wtf3, wtf4, wtf5, wtf6, wtf7, wtf8, wtf9: uint16x4
     block:
       var tmp = [32.uint16, 31, 30, 29]
-      wtf1 = vld1_u16(tmp.addr)
+      wtf1 = vld1U16(tmp.addr)
       tmp = [28.uint16, 27, 26, 25]
-      wtf2 = vld1_u16(tmp.addr)
+      wtf2 = vld1U16(tmp.addr)
       tmp = [24.uint16, 23, 22, 21]
-      wtf3 = vld1_u16(tmp.addr)
+      wtf3 = vld1U16(tmp.addr)
       tmp = [20.uint16, 19, 18, 17]
-      wtf4 = vld1_u16(tmp.addr)
+      wtf4 = vld1U16(tmp.addr)
       tmp = [16.uint16, 15, 14, 13]
-      wtf5 = vld1_u16(tmp.addr)
+      wtf5 = vld1U16(tmp.addr)
       tmp = [12.uint16, 11, 10, 9]
-      wtf6 = vld1_u16(tmp.addr)
+      wtf6 = vld1U16(tmp.addr)
       tmp = [8.uint16, 7, 6, 5]
-      wtf7 = vld1_u16(tmp.addr)
+      wtf7 = vld1U16(tmp.addr)
       tmp = [4.uint16, 3, 2, 1]
-      wtf8 = vld1_u16(tmp.addr)
+      wtf8 = vld1U16(tmp.addr)
 
     while blocks > 0:
       var n = nmax div blockSize
@@ -227,12 +227,12 @@ elif defined(arm64):
         vecColumnSum4 = vmovq_n_u16(0)
       block:
         var tmp = s1 * n
-        vecS2 = vld1q_lane_u32(tmp.addr, vecS2, 0)
+        vecS2 = vld1qLaneU32(tmp.addr, vecS2, 0)
 
       while n > 0:
         let
-          bytes1 = vld1q_u8(src[pos + 0].addr)
-          bytes2 = vld1q_u8(src[pos + 16].addr)
+          bytes1 = vld1qU8(src[pos + 0].addr)
+          bytes2 = vld1qU8(src[pos + 16].addr)
         vecS2 = vaddq_u32(vecS2, vecS1)
         vecS1 = vpadalq_u16(vecS1, vpadalq_u8(vpaddlq_u8(bytes1), bytes2))
         vecColumnSum1 = vaddw_u8(vecColumnSum1, vget_low_u8(bytes1))

@@ -36,7 +36,7 @@ when defined(amd64):
 
   {.pop.}
 
-  proc crc32_sse41_pcmul*(src: pointer, len: int, crc32: uint32): uint32 =
+  proc crc32_sse41_pcmul*(src: pointer, len: int, crc32: uint32): uint32 {.raises: [].} =
     ## Computes the crc32 of the buffer, where the buffer
     ## length must be at least 64, and a multiple of 16.
     let
@@ -147,7 +147,7 @@ elif defined(arm64):
   func crc32b(crc: uint32, v: uint8): uint32 {.importc: "__builtin_arm_crc32b", nodecl.}
   func crc32d(crc: uint32, v: uint64): uint32 {.importc: "__builtin_arm_crc32d", nodecl.}
 
-  proc crc32_armv8a_crypto*(src: pointer, len: int): uint32 =
+  proc crc32Armv8aCrypto*(src: pointer, len: int): uint32 {.raises: [].} =
     let src = cast[ptr UncheckedArray[uint8]](src)
 
     var pos = 0
