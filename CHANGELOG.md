@@ -2,6 +2,16 @@
 
 Notable changes to qippy, newest first.
 
+## Unreleased
+
+### Documentation
+
+- README: usage examples (compile-checked), correct API reference link, and a
+  performance section that states the measured numbers for this fork.
+- Doc comments on the public compression and archive procedures; internal
+  modules are marked as not part of the supported API.
+- CI runs the test suite under `--gc:arc` and `--gc:orc`, as the README states.
+
 ## 0.2.0
 
 Hardening release. It fixes a path traversal in tar extraction and adds output

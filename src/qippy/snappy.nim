@@ -1,3 +1,4 @@
+## Internal module of qippy. Not part of the supported API.
 import internal
 
 ## Use Snappy's algorithm for encoding repeated data instead of LZ77.

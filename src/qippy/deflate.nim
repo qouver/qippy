@@ -1,3 +1,4 @@
+## Internal module of qippy. Not part of the supported API.
 import bitstreams, common, internal, lz77, snappy, std/bitops, std/heapqueue
 
 type Node = ref object
