@@ -40,6 +40,9 @@ proc extractFile*(
   reader: ZipArchiveReader, path: string,
   maxSize = DefaultMaxDecompressedSize
 ): string {.raises: [QippyError].} =
+  ## Returns the uncompressed contents of `path` inside the archive.
+  ## Raises `QippyError` if the entry is missing, uses an unsupported method,
+  ## or is larger than `maxSize`.
 
   template failNoFileRecord() =
     raise newException(QippyError, "No file record found for " & path)
@@ -98,6 +101,7 @@ proc extractFile*(
     raise newException(QippyError, "Verifying crc32 failed")
 
 proc close*(reader: ZipArchiveReader) {.raises: [OSError].} =
+  ## Releases the memory map of the archive.
   reader.memFile.close()
 
 proc parseMsDosDateTime(time, date: uint16): Time =
@@ -195,6 +199,7 @@ proc findStartOfCentralDirectory(
 proc openZipArchive*(
   zipPath: string
 ): ZipArchiveReader {.raises: [IOError, OSError, QippyError].} =
+  ## Opens a zip archive for reading. The file stays mapped until `close` is called.
   result = ZipArchiveReader()
   result.memFile = memfiles.open(zipPath)
 
@@ -636,9 +641,11 @@ when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
   proc createZipArchive*(
     entries: sink Table[string, string]
   ): string {.raises: [QippyError].} =
+    ## Creates a zip archive in memory from a table of path to contents.
     createZipArchiveImpl(entries)
 
   proc createZipArchive*(
     entries: sink OrderedTable[string, string]
   ): string {.raises: [QippyError].} =
+    ## Creates a zip archive in memory from an ordered table of path to contents.
     createZipArchiveImpl(entries)

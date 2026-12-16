@@ -74,6 +74,7 @@ proc addFile*(
     )
 
 proc clear*(archive: ZipArchive) {.raises: [].} =
+  ## Removes every entry from the archive (legacy v1 API).
   archive.contents.clear()
 
 template failEOF() =
@@ -103,6 +104,7 @@ proc extractPermissions(externalFileAttr: uint32): set[FilePermission] =
     if (permissions and 0o00001) != 0: result.incl fpOthersExec
 
 proc openStreamImpl*(archive: ZipArchive, stream: Stream) {.deprecated.} =
+  ## Deprecated: reads the whole stream into memory before parsing it.
   let data = stream.readAll() # TODO: actually treat as a stream
 
   archive.clear()

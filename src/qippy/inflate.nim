@@ -1,3 +1,4 @@
+## Internal module of qippy. Not part of the supported API.
 import bitstreams, common, internal
 
 when defined(clang):

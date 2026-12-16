@@ -56,6 +56,7 @@ proc addDir*(
   tarball.addDir(head, tail)
 
 proc clear*(tarball: Tarball) {.raises: [].} =
+  ## Removes every entry from the tarball (legacy v1 API).
   tarball.contents.clear()
 
 template failEOF() =

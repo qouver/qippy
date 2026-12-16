@@ -35,6 +35,12 @@ jobs:
         run: nimble test -y
       - name: "Test: release"
         run: nimble test -d:release -y
+      - name: "Test: --gc:arc and --gc:orc"
+        if: runner.os == 'Linux' && matrix.nim-version == '2.4.2'
+        run: |
+          set -euo pipefail
+          nimble test --gc:arc -y
+          nimble test --gc:orc -y
       - name: "Test: C++ backend"
         if: runner.os == 'Linux' && matrix.nim-version == '2.4.2'
         run: nim cpp -d:release -r tests/all.nim
