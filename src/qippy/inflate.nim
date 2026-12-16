@@ -205,7 +205,10 @@ proc inflateBlock(
     elif symbol == 256:
       break
     else:
-      b.fillBitBuffer()
+      # The rest of a match (length extra, distance code and its extra bits)
+      # needs at most 33 bits; refill only when fewer are buffered.
+      if b.bitsBuffered < 33:
+        b.fillBitBuffer()
 
       let lengthIdx = (symbol - 257).int
       if lengthIdx >= baseLengths.len:
@@ -286,6 +289,11 @@ proc inflate*(
     b = BitStreamReader(src: src, len: len, pos: pos)
     op: int
     finalBlock: bool
+  # Reserve output up front: deflate rarely expands input by more than a few
+  # times, and doubling a zeroed buffer was most of the decode time. The
+  # reserve is uninitialized, so untouched pages cost nothing; dst.setLen(op)
+  # at the end sets the real size.
+  dst.setLenUninit(min(max(len * 4, 64), maxSize + 16))
   while not finalBlock:
     let
       bfinal = b.readBits(1)
