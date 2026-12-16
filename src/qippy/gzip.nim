@@ -1,3 +1,4 @@
+## Internal module of qippy. Not part of the supported API.
 import common, crc, inflate, internal
 
 proc uncompressGzip*(

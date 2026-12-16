@@ -88,6 +88,8 @@ proc compress*(
   level = DefaultCompression,
   dataFormat = dfGzip
 ): string {.raises: [QippyError].} =
+  ## Compresses `src` and returns it as gzip, zlib or raw deflate (`dataFormat`).
+  ## `level` is `DefaultCompression`, or 0 (`NoCompression`) through 9 (`BestCompression`).
   compressRaw(src.cstring, src.len, level, dataFormat)
 
 proc compress*(
@@ -95,6 +97,7 @@ proc compress*(
   level = DefaultCompression,
   dataFormat = dfGzip
 ): seq[uint8] {.raises: [QippyError].} =
+  ## Same as the string overload, for byte sequences.
   cast[seq[uint8]](compressRaw(cast[string](src).cstring, src.len, level, dataFormat))
 
 proc uncompressRaw(
@@ -170,6 +173,9 @@ proc uncompress*(
   dataFormat = dfDetect,
   maxSize = DefaultMaxDecompressedSize
 ): string {.raises: [QippyError].} =
+  ## Decompresses `src`. `dataFormat` defaults to detecting gzip or zlib.
+  ## Raises `QippyError` on malformed input, or when the output would exceed
+  ## `maxSize` bytes (default `DefaultMaxDecompressedSize`, 1 GiB).
   uncompressRaw(src.cstring, src.len, dataFormat, maxSize)
 
 proc uncompress*(
@@ -177,4 +183,5 @@ proc uncompress*(
   dataFormat = dfDetect,
   maxSize = DefaultMaxDecompressedSize
 ): seq[uint8] {.raises: [QippyError].} =
+  ## Same as the string overload, for byte sequences.
   cast[seq[uint8]](uncompressRaw(cast[string](src).cstring, src.len, dataFormat, maxSize))

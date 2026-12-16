@@ -1,3 +1,4 @@
+## Internal module of qippy. Not part of the supported API.
 # These functions are Nim conversions of an original implementation
 # from the Chromium repository. That implementation is:
 #
