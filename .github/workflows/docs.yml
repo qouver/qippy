@@ -1,27 +1,57 @@
 name: docs
+
 on:
   push:
-    branches:
-      - master
-env:
-  nim-version: 'stable'
-  nim-src: src/${{ github.event.repository.name }}.nim
-  deploy-dir: .gh-pages
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs
+  cancel-in-progress: false
+
 jobs:
-  docs:
+  build:
+    name: "build API reference"
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      REPO_URL: https://github.com/${{ github.repository }}
+      COMMIT: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: jiro4989/setup-nim-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          nim-version: ${{ env.nim-version }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: nimble install -Y
-      - run: nimble doc --index:on --project --git.url:https://github.com/${{ github.repository }} --git.commit:master  --out:${{ env.deploy-dir }} ${{ env.nim-src }}
-      - name: "Copy to index.html"
-        run: cp ${{ env.deploy-dir }}/${{ github.event.repository.name }}.html ${{ env.deploy-dir }}/index.html
-      - name: Deploy documents
-        uses: peaceiris/actions-gh-pages@v3
+          persist-credentials: false
+      - uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3 # v2.5.2
+        with:
+          nim-version: '2.4.2'
+          repo-token: ${{ github.token }}
+      - name: Generate the reference
+        run: |
+          set -euo pipefail
+          nim doc --project --index:off --outdir:"$RUNNER_TEMP/site" \
+            --git.url:"$REPO_URL" --git.commit:"$COMMIT" --path:src src/qippy.nim
+          cp "$RUNNER_TEMP/site/qippy.html" "$RUNNER_TEMP/site/index.html"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: api-reference
+          path: ${{ runner.temp }}/site
+
+  publish:
+    name: "publish to gh-pages"
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: api-reference
+          path: site
+      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ${{ env.deploy-dir }}
+          publish_dir: site
