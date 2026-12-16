@@ -13,7 +13,7 @@ proc adler32*(src: pointer, len: int): uint32 {.raises: [QippyError].} =
         leaf1 = cpuid(1, 0)
         ssse3 = (leaf1[2] and (1 shl 9)) != 0
       if ssse3:
-        return adler32_ssse3(src, len)
+        return adler32Ssse3(src, len)
     elif defined(arm64):
       return adler32Neon(src, len)
 

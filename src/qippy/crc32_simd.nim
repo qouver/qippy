@@ -36,7 +36,7 @@ when defined(amd64):
 
   {.pop.}
 
-  proc crc32_sse41_pcmul*(src: pointer, len: int, crc32: uint32): uint32 {.raises: [].} =
+  proc crc32Sse41Pcmul*(src: pointer, len: int, crc32: uint32): uint32 {.raises: [].} =
     ## Computes the crc32 of the buffer, where the buffer
     ## length must be at least 64, and a multiple of 16.
     let

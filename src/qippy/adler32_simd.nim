@@ -19,7 +19,7 @@ when defined(amd64):
 
   type M128i {.importc: "__m128i".} = object
 
-  template MM_SHUFFLE(z, y, x, w: int | uint): int32 =
+  template mmShuffle(z, y, x, w: int | uint): int32 =
     ((z shl 6) or (y shl 4) or (x shl 2) or w).int32
 
   func mm_loadu_si128(p: pointer): M128i {.importc: "_mm_loadu_si128".}
@@ -42,7 +42,7 @@ when defined(amd64):
 
   {.pop.}
 
-  proc adler32_ssse3*(src: pointer, len: int): uint32 {.raises: [QippyError].} =
+  proc adler32Ssse3*(src: pointer, len: int): uint32 {.raises: [QippyError].} =
     if len == 0:
       return 1
 
@@ -100,11 +100,11 @@ when defined(amd64):
 
       vecS2 = mm_add_epi32(vecS2, mm_slli_epi32(vecPs, 5))
 
-      vecS1 = mm_add_epi32(vecS1, mm_shuffle_epi32(vecS1, MM_SHUFFLE(2, 3, 0, 1)))
-      vecS1 = mm_add_epi32(vecS1, mm_shuffle_epi32(vecS1, MM_SHUFFLE(1, 0, 3, 2)))
+      vecS1 = mm_add_epi32(vecS1, mm_shuffle_epi32(vecS1, mmShuffle(2, 3, 0, 1)))
+      vecS1 = mm_add_epi32(vecS1, mm_shuffle_epi32(vecS1, mmShuffle(1, 0, 3, 2)))
       s1 += cast[uint32](mm_cvtsi128_si32(vecS1))
-      vecS2 = mm_add_epi32(vecS2, mm_shuffle_epi32(vecS2, MM_SHUFFLE(2, 3, 0, 1)))
-      vecS2 = mm_add_epi32(vecS2, mm_shuffle_epi32(vecS2, MM_SHUFFLE(1, 0, 3, 2)))
+      vecS2 = mm_add_epi32(vecS2, mm_shuffle_epi32(vecS2, mmShuffle(2, 3, 0, 1)))
+      vecS2 = mm_add_epi32(vecS2, mm_shuffle_epi32(vecS2, mmShuffle(1, 0, 3, 2)))
       s2 = cast[uint32](mm_cvtsi128_si32(vecS2))
 
       s1 = s1 mod 65521
