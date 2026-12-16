@@ -8,7 +8,7 @@ else:
 
 export common
 
-proc compress*(
+proc compressRaw(
   src: pointer,
   len: int,
   level = DefaultCompression,
@@ -88,19 +88,20 @@ proc compress*(
   level = DefaultCompression,
   dataFormat = dfGzip
 ): string {.raises: [QippyError].} =
-  compress(src.cstring, src.len, level, dataFormat)
+  compressRaw(src.cstring, src.len, level, dataFormat)
 
 proc compress*(
   src: seq[uint8],
   level = DefaultCompression,
   dataFormat = dfGzip
 ): seq[uint8] {.raises: [QippyError].} =
-  cast[seq[uint8]](compress(cast[string](src).cstring, src.len, level, dataFormat))
+  cast[seq[uint8]](compressRaw(cast[string](src).cstring, src.len, level, dataFormat))
 
-proc uncompress*(
+proc uncompressRaw(
   src: pointer,
   len: int,
-  dataFormat = dfDetect
+  dataFormat: CompressedDataFormat,
+  maxSize: int
 ): string {.raises: [QippyError].} =
   ## Uncompresses src and returns the uncompressed data.
   let src = cast[ptr UncheckedArray[uint8]](src)
@@ -112,7 +113,7 @@ proc uncompress*(
       src[0].uint8 == 31 and src[1].uint8 == 139 and src[2].uint8 == 8 and
       (src[3].uint8 and 0b11100000) == 0
     ):
-      return uncompress(src, len, dfGzip)
+      return uncompressRaw(src, len, dfGzip, maxSize)
 
     if (
       len > 6 and
@@ -120,12 +121,12 @@ proc uncompress*(
       (src[0].uint8 shr 4) <= 7 and
       ((src[0].uint16 * 256) + src[1].uint8) mod 31 == 0
     ):
-      return uncompress(src, len, dfZlib)
+      return uncompressRaw(src, len, dfZlib, maxSize)
 
     raise newException(QippyError, "Unable to detect compressed data format")
 
   of dfGzip:
-    uncompressGzip(result, src, len)
+    uncompressGzip(result, src, len, maxSize = maxSize)
 
   of dfZlib:
     if len < 6:
@@ -149,7 +150,7 @@ proc uncompress*(
     if (flg and 0b00100000) != 0: # FDICT
       raise newException(QippyError, "Preset dictionary is not yet supported")
 
-    inflate(result, src, len, 2)
+    inflate(result, src, len, 2, maxSize)
 
     let checksum = (
       src[len - 4].uint32 shl 24 or
@@ -162,16 +163,18 @@ proc uncompress*(
       raise newException(QippyError, "Checksum verification failed")
 
   of dfDeflate:
-    inflate(result, src, len, 0)
+    inflate(result, src, len, 0, maxSize)
 
 proc uncompress*(
   src: string,
-  dataFormat = dfDetect
+  dataFormat = dfDetect,
+  maxSize = DefaultMaxDecompressedSize
 ): string {.raises: [QippyError].} =
-  uncompress(src.cstring, src.len, dataFormat)
+  uncompressRaw(src.cstring, src.len, dataFormat, maxSize)
 
 proc uncompress*(
   src: seq[uint8],
-  dataFormat = dfDetect
+  dataFormat = dfDetect,
+  maxSize = DefaultMaxDecompressedSize
 ): seq[uint8] {.raises: [QippyError].} =
-  cast[seq[uint8]](uncompress(cast[string](src).cstring, src.len, dataFormat))
+  cast[seq[uint8]](uncompressRaw(cast[string](src).cstring, src.len, dataFormat, maxSize))

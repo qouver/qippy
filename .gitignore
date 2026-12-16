@@ -2,6 +2,8 @@
 *
 !*/
 !*.*
+!.github/
+!.github/**
 
 # normal ignores:
 *.exe
@@ -9,6 +11,8 @@ nimcache
 *.pdb
 *.ilk
 .*
+!.github/
+!.github/**
 *.dll
 tmp/
 dump.txt

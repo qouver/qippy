@@ -22,8 +22,21 @@ proc parseTarOctInt(s: string): int =
   except ValueError:
     raise currentExceptionAsQippyError()
 
+proc refuseWriteThroughSymlink(dest, path: string) =
+  ## Refuses to create or write `path` under `dest` when any component is a
+  ## symlink. A symlink extracted earlier from the same archive could point
+  ## outside `dest`, and writing through it escapes the destination (CWE-59).
+  var current = dest
+  for part in path.split('/'):
+    if part.len == 0 or part == ".":
+      continue
+    current = current / part
+    if symlinkExists(current):
+      raise newException(QippyError, "Refusing to extract through symlink " & current)
+
 proc extractAll*(
-  tarPath, dest: string
+  tarPath, dest: string,
+  maxSize = DefaultMaxDecompressedSize
 ) {.raises: [IOError, OSError, QippyError].} =
   ## Extracts the files stored in tarball to the destination directory.
   ## The path to the destination directory must exist.
@@ -47,7 +60,7 @@ proc extractAll*(
       let src = cast[ptr UncheckedArray[uint8]](memFile.mem)
       if src[0] == 31 and src[1] == 139:
         # Looks like a compressed tarball (.tar.gz)
-        uncompressGzip(uncompressed, src, memFile.size)
+        uncompressGzip(uncompressed, src, memFile.size, maxSize = maxSize)
       else:
         # Treat this as an uncompressed tarball (.tar)
         uncompressed.setLen(memFile.size)
@@ -97,6 +110,7 @@ proc extractAll*(
         path.verifyPathIsSafeToExtract()
 
         if typeflag == '0' or typeflag == '\0': # Files
+          refuseWriteThroughSymlink(dest, path)
           createDir(dest / splitFile(path).dir)
           writeFile(
             dest / path,
@@ -108,10 +122,12 @@ proc extractAll*(
           )
           lastModifiedTimes.add (path, initTime(mtime, 0))
         elif typeflag == '5': # Directories
+          refuseWriteThroughSymlink(dest, path)
           createDir(dest / path)
           lastModifiedTimes.add (path, initTime(mtime, 0))
         elif typeflag == '2': # Symlinks
           linkname.verifyPathIsSafeToExtract()
+          refuseWriteThroughSymlink(dest, path)
           createDir(dest / splitFile(path).dir)
           createSymlink(linkname, dest / path)
         elif typeflag == 'L': # Long file names

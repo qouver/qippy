@@ -141,7 +141,7 @@ proc encodeSnappy*(
   metadata: var BlockMetadata,
   src: ptr UncheckedArray[uint8],
   blockStart, blockLen: int
-) =
+) {.raises: [].} =
   metadata.litLenFreq[256] = 1 # Alway 1 end-of-block symbol
 
   var

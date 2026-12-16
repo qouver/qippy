@@ -1,9 +1,10 @@
+import common
 import internal
 
 when allowSimd:
   import adler32_simd
 
-proc adler32*(src: pointer, len: int): uint32 =
+proc adler32*(src: pointer, len: int): uint32 {.raises: [QippyError].} =
   ## See https://github.com/madler/zlib/blob/master/adler32.c
 
   when allowSimd:
@@ -12,9 +13,9 @@ proc adler32*(src: pointer, len: int): uint32 =
         leaf1 = cpuid(1, 0)
         ssse3 = (leaf1[2] and (1 shl 9)) != 0
       if ssse3:
-        return adler32_ssse3(src, len)
+        return adler32Ssse3(src, len)
     elif defined(arm64):
-      return adler32_neon(src, len)
+      return adler32Neon(src, len)
 
   let src = cast[ptr UncheckedArray[uint8]](src)
 

@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: "test (${{ matrix.os }}, Nim ${{ matrix.nim-version }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        nim-version: ['2.2.6', '2.4.2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3 # v2.5.2
+        with:
+          nim-version: ${{ matrix.nim-version }}
+          repo-token: ${{ github.token }}
+      - name: "Test: debug (runtime checks on)"
+        run: nimble test -y
+      - name: "Test: release"
+        run: nimble test -d:release -y
+      - name: "Test: C++ backend"
+        if: runner.os == 'Linux' && matrix.nim-version == '2.4.2'
+        run: nim cpp -d:release -r tests/all.nim
+
+  sanitizers:
+    name: "AddressSanitizer and fuzz smoke"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3 # v2.5.2
+        with:
+          nim-version: '2.4.2'
+          repo-token: ${{ github.token }}
+      - name: Build the fuzzers with AddressSanitizer
+        run: |
+          set -euo pipefail
+          nim c -d:release --passC:"-fsanitize=address -fno-omit-frame-pointer -g" \
+            --passL:"-fsanitize=address" -o:"$RUNNER_TEMP/fuzz_uncompress" tests/fuzz/fuzz_uncompress.nim
+          nim c -d:release --passC:"-fsanitize=address -fno-omit-frame-pointer -g" \
+            --passL:"-fsanitize=address" -o:"$RUNNER_TEMP/fuzz_archive" tests/fuzz/fuzz_archive.nim
+      - name: Create tar and zip seeds
+        env:
+          SEED_DIR: ${{ runner.temp }}/seedsrc
+        run: |
+          set -euo pipefail
+          mkdir -p "$SEED_DIR/sub"
+          echo hello > "$SEED_DIR/a.txt"
+          echo world > "$SEED_DIR/sub/b.txt"
+          ln -s sub "$SEED_DIR/linkdir"
+          (cd "$SEED_DIR" && tar -cf "$RUNNER_TEMP/seed.tar" .)
+          (cd "$SEED_DIR" && zip -qr "$RUNNER_TEMP/seed.zip" .)
+      - name: Run the uncompression fuzzer
+        env:
+          QIPPY_FUZZ_ITERATIONS: '20000'
+        run: "$RUNNER_TEMP/fuzz_uncompress tests/data"
+      - name: Run the archive fuzzer
+        env:
+          QIPPY_FUZZ_ITERATIONS: '2000'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fuzzwork"
+          "$RUNNER_TEMP/fuzz_archive" "$RUNNER_TEMP/fuzzwork" "$RUNNER_TEMP/seed.tar" "$RUNNER_TEMP/seed.zip"
+
+  lint:
+    name: "lint (style and unused imports)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3 # v2.5.2
+        with:
+          nim-version: '2.4.2'
+          repo-token: ${{ github.token }}
+      - name: Check every module
+        run: |
+          set -euo pipefail
+          for f in src/qippy.nim src/qippy/*.nim; do
+            nim check --hints:off --path:src --styleCheck:error --warningAsError:UnusedImport "$f"
+          done

@@ -120,7 +120,7 @@ proc huffmanCodes(
         quickSort(a, inl, r)
         quickSort(a, l, inr)
 
-      quicksort(nodes, 0, nodes.high)
+      quickSort(nodes, 0, nodes.high)
 
       var codeLen = 1
       for node in nodes:
@@ -205,7 +205,7 @@ proc addNoCompressionBlock(
     if uncompressedBlockLen > 0:
       b.addBytes(dst, src, uncompressedBlockStart, uncompressedBlockLen.int)
 
-proc deflate*(dst: var string, src: ptr UncheckedArray[uint8], len, level: int) =
+proc deflate*(dst: var string, src: ptr UncheckedArray[uint8], len, level: int) {.raises: [QippyError].} =
   if level < -2 or level > 9:
     raise newException(QippyError, "Invalid compression level " & $level)
 
