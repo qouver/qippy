@@ -1,8 +1,20 @@
 # Qippy
 
+Qippy is a maintained fork of [zippy](https://github.com/guzba/zippy) (MIT). The fork point and the rename are described in [NOTICE](NOTICE); the change history is in [CHANGELOG.md](CHANGELOG.md).
+
 `nimble install qippy`
 
-![Github Actions](https://github.com/guzba/zippy/workflows/Github%20Actions/badge.svg)
+## Untrusted input
+
+Decompression and extraction accept data from anywhere, so use the limits:
+
+- `uncompress(data, maxSize = ...)` and `extractAll`/`extractFile` take a `maxSize`
+  (default 1 GiB). A stream that expands past it raises `QippyError`.
+- Tar extraction refuses any path whose components include a symlink created by the
+  same archive, so an archive cannot write outside the destination directory.
+- Report security problems privately; see [SECURITY.md](SECURITY.md).
+
+![Github Actions](https://github.com/qouver/qippy/actions/workflows/ci.yml/badge.svg)
 
 [API reference](https://guzba.github.io/qippy/)
 
@@ -18,14 +30,16 @@ This library works well using Nim's `--gc:arc` and `--gc:orc` as well as the def
 
 ## Examples
 
-Simple examples using Qippy can be found in the [examples/](https://github.com/guzba/zippy/blob/master/examples) folder.
+Simple examples using Qippy can be found in the [examples/](https://github.com/qouver/qippy/blob/main/examples) folder.
 
-* [HTTP client gzip](https://github.com/guzba/zippy/blob/master/examples/http_client.nim)
-* [HTTP server gzip](https://github.com/guzba/zippy/blob/master/examples/http_server.nim)
-* Extract individual files from [zip archive](https://github.com/guzba/zippy/blob/master/examples/ziparchive_explore.nim).
-* Extract everything from a [zip archive](https://github.com/guzba/zippy/blob/master/examples/ziparchive_extract.nim) or [tarball](https://github.com/guzba/zippy/blob/master/examples/tarball_extract.nim)
+* [HTTP client gzip](https://github.com/qouver/qippy/blob/main/examples/http_client.nim)
+* [HTTP server gzip](https://github.com/qouver/qippy/blob/main/examples/http_server.nim)
+* Extract individual files from [zip archive](https://github.com/qouver/qippy/blob/main/examples/ziparchive_explore.nim).
+* Extract everything from a [zip archive](https://github.com/qouver/qippy/blob/main/examples/ziparchive_extract.nim) or [tarball](https://github.com/qouver/qippy/blob/main/examples/tarball_extract.nim)
 
 ## Performance
+
+Figures below are from the upstream benchmarks and were not re-measured for this fork.
 
 Benchmarks can be run comparing different deflate implementations. My benchmarking shows this library performs very well, around 1.5x - 2x faster than zlib found on a fresh Linux install. Check the performance yourself by running [tests/benchmark.nim](https://github.com/guzba/zippy/blob/master/tests/benchmark.nim).
 
