@@ -429,9 +429,11 @@ proc inflate*(
     finalBlock: bool
   # Reserve output up front: deflate rarely expands input by more than a few
   # times, and doubling a zeroed buffer was most of the decode time. The
-  # reserve is uninitialized, so untouched pages cost nothing; dst.setLen(op)
-  # at the end sets the real size.
-  dst.setLen(min(max(len * 4, 64), min(maxSize, 256 shl 20) + 16))
+  # reserve is not zeroed, so pages the decoder never writes stay out of
+  # resident memory. The decoder only reads bytes it has already written, so
+  # the uninitialized tail never reaches the output. dst.setLen(op) at the end
+  # sets the real size.
+  dst = newStringUninit(min(max(len * 4, 64), min(maxSize, 256 shl 20) + 16))
   while not finalBlock:
     let
       bfinal = b.readBits(1)
