@@ -4,6 +4,15 @@ Notable changes to qippy, newest first.
 
 ## Unreleased
 
+### Performance
+
+- Decompression is faster: about 800 MB/s on 20 MB of text, up from about
+  560 MB/s, and about 830 MB/s on binary data, up from about 660 MB/s. Measured
+  on an Apple silicon Mac with zlib level 6 streams, best of five. C zlib is
+  still faster on text.
+- Decoder tables live outside the symbol loop's stack frame. This keeps
+  sanitizer-instrumented builds fast on large outputs.
+
 ### Documentation
 
 - README: usage examples (compile-checked), correct API reference link, and a
