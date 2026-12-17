@@ -3,7 +3,6 @@
 ## the end of its input or accepted a truncated stream.
 
 import qippy
-import std/strutils
 
 proc sample(): string =
   for i in 0 ..< 4000:
