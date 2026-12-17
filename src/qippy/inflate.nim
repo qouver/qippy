@@ -293,7 +293,7 @@ proc inflate*(
   # times, and doubling a zeroed buffer was most of the decode time. The
   # reserve is uninitialized, so untouched pages cost nothing; dst.setLen(op)
   # at the end sets the real size.
-  dst.setLenUninit(min(max(len * 4, 64), maxSize + 16))
+  dst.setLenUninit(min(max(len * 4, 64), min(maxSize, 256 shl 20) + 16))
   while not finalBlock:
     let
       bfinal = b.readBits(1)
