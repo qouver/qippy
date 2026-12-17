@@ -59,9 +59,9 @@ Simple examples using Qippy can be found in the [examples/](https://github.com/q
 
 ## Performance
 
-Figures below are from the upstream benchmarks and were not re-measured for this fork.
+Decompression for this fork is measured against C zlib on the same bytes, with [tests/bench_decompress.nim](tests/bench_decompress.nim). On an Apple M2, 20 MiB inputs, median of three rounds: text decompresses at about 1057 MB/s against 1312 MB/s for C zlib, binary-like data at about 1659 MB/s against 2407 MB/s, random data at about 21760 MB/s against 12516 MB/s, and zeros at about 3640 MB/s against 4334 MB/s. The full figures, memory and raw output are in [tests/bench_results/decompress-0.2.1.txt](tests/bench_results/decompress-0.2.1.txt). Run it yourself with `nim c -r -d:release tests/bench_decompress.nim`.
 
-Benchmarks can be run comparing different deflate implementations. The figures below come from upstream zippy and were not re-measured for this fork. Measured on an Apple silicon Mac (one run, 20 MB of text), qippy 0.2.0 compresses at about 60 MB/s, and decompresses at about 445 MB/s against 1008 MB/s for C zlib, so decompression is slower than zlib here. Check the performance yourself by running [tests/benchmark.nim](https://github.com/guzba/zippy/blob/master/tests/benchmark.nim).
+The tables below are upstream zippy and nim-lang/zip results. They were not re-measured for this fork. Benchmarks can be run comparing different deflate implementations, see [tests/benchmark.nim](https://github.com/guzba/zippy/blob/master/tests/benchmark.nim).
 
 `nim c --gc:arc -d:release -r .\tests\benchmark.nim`
 
