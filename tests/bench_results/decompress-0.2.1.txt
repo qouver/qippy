@@ -1,0 +1,65 @@
+Decompression benchmark: qippy 0.2.1 against qippy 0.2.0 and C zlib
+
+Harness: tests/bench_decompress.nim (same file compiled for both versions)
+Inputs: 20 MiB each, fixed seed, zlib level 6 streams (ratio in the last column)
+Throughput: best of 7 timed runs per input per process; three alternating rounds
+MB = 10^6 bytes. Medians below are over the three rounds.
+
+Machine: Apple M2, macOS 27.3, load average about 2 during the runs
+Nim 2.4.4 (Apple clang), release build, C zlib 1.2.12 from the macOS SDK
+Code measured: 0.2.0 = tag 0.2.0; 0.2.1 = commit 1ccacc7 (perf(inflate): leave the output reservation uninitialized)
+
+Medians (MB/s)
+dataset  0.2.0 qippy  0.2.1 qippy  C zlib (0.2.1 run)
+text            601.8       1056.7             1312.2
+binary         1293.7       1659.4             2407.0
+random         9325.9      21760.3            12515.6
+zeros          3752.0       3640.2             4333.7
+
+Peak resident memory (MiB), qippy decode only, one run per input
+dataset  0.2.0  0.2.1
+text       140     83
+binary     154    129
+random     126     83
+zeros      141    163
+The figures include the harness's own buffers (the original input, the compressed stream and the verification output). For text and random inputs a zlib-only run of the same harness also peaks at 83 MiB.
+
+== round 1, 0.2.0 (qippy engine)
+dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text       20971521     6391245       602.5          -   3.28
+binary     20971520     2043458      1293.7          -  10.26
+random     20971520    20977926      9434.6          -   1.00
+zeros      20971520       20393      3761.8          -  1028.37
+== round 1, 0.2.1 (both engines)
+dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text       20971521     6391245      1058.3     1313.6   3.28
+binary     20971520     2043458      1659.4     2464.9  10.26
+random     20971520    20977926     21760.3    12444.2   1.00
+zeros      20971520       20393      3627.7     4334.0  1028.37
+
+== round 2, 0.2.0 (qippy engine)
+dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text       20971521     6391245       601.0          -   3.28
+binary     20971520     2043458      1294.0          -  10.26
+random     20971520    20977926      9293.0          -   1.00
+zeros      20971520       20393      3752.0          -  1028.37
+== round 2, 0.2.1 (both engines)
+dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text       20971521     6391245      1056.7     1310.9   3.28
+binary     20971520     2043458      1657.3     2406.7  10.26
+random     20971520    20977926     21900.5    12515.6   1.00
+zeros      20971520       20393      3647.1     4333.7  1028.37
+
+== round 3, 0.2.0 (qippy engine)
+dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text       20971521     6391245       601.8          -   3.28
+binary     20971520     2043458      1293.7          -  10.26
+random     20971520    20977926      9325.9          -   1.00
+zeros      20971520       20393      3748.7          -  1028.37
+== round 3, 0.2.1 (both engines)
+dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text       20971521     6391245      1055.8     1312.2   3.28
+binary     20971520     2043458      1660.9     2407.0  10.26
+random     20971520    20977926     21593.2    12693.7   1.00
+zeros      20971520       20393      3640.2     4225.6  1028.37
+

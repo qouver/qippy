@@ -2,16 +2,27 @@
 
 Notable changes to qippy, newest first.
 
-## Unreleased
+## 0.2.1
+
+Patch release. Decompression is faster on text, binary-like and random input,
+and uses less peak memory on most inputs. No public signatures change.
 
 ### Performance
 
-- Decompression is faster: about 800 MB/s on 20 MB of text, up from about
-  560 MB/s, and about 830 MB/s on binary data, up from about 660 MB/s. Measured
-  on an Apple silicon Mac with zlib level 6 streams, best of five. C zlib is
-  still faster on text.
-- Decoder tables live outside the symbol loop's stack frame. This keeps
+- Decompression is faster. On 20 MiB inputs (Apple M2, median of three rounds):
+  text rises from 602 to 1057 MB/s, binary-like data from 1294 to 1659 MB/s,
+  and random data from 9326 to 21760 MB/s. Zeros are about 3% slower, 3752 to
+  3640 MB/s.
+- C zlib is still faster on text, 1312 MB/s on the same machine. The 0.2.0
+  known gap therefore narrows from about 2.2 times to about 1.2 times on text.
+  It is not closed.
+- Peak memory for a 20 MiB decode is lower for text (140 to 83 MiB), random
+  data (126 to 83 MiB) and binary-like data (154 to 129 MiB). Zeros, a 1000:1
+  input, peaks higher (141 to 163 MiB), and the cause has not been
+  investigated.
+- The decoder's tables live outside the symbol loop's stack frame, which keeps
   sanitizer-instrumented builds fast on large outputs.
+- Full figures and raw output: `tests/bench_results/decompress-0.2.1.txt`.
 
 ### Documentation
 
