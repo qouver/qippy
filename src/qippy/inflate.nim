@@ -106,6 +106,22 @@ proc failOutputLimit(maxSize: int) {.noreturn, raises: [QippyError].} =
   raise newException(QippyError,
     "Decompressed data exceeds the size limit of " & $maxSize & " bytes")
 
+type BlockTables = object
+  ## Per-block decode tables. They live in the caller's frame so the symbol
+  ## loop holds no large stack arrays: gcc's AddressSanitizer re-unpoisons
+  ## every large in-scope local at each goto label, and the generated C has a
+  ## label per branch of the loop.
+  literalsHuffman, distancesHuffman: Huffman
+  litTab, distTab: array[1 shl fastBits, uint32]
+
+proc decodeSymbols(
+  dst: var string,
+  b: var BitStreamReader,
+  op: var int,
+  maxSize: int,
+  t: var BlockTables
+) {.noinline, raises: [QippyError].}
+
 proc inflateBlock(
   dst: var string,
   b: var BitStreamReader,
@@ -113,7 +129,11 @@ proc inflateBlock(
   fixedCodes: bool,
   maxSize: int
 ) =
-  var literalsHuffman, distancesHuffman: Huffman
+  var t: BlockTables
+  template literalsHuffman: untyped = t.literalsHuffman
+  template distancesHuffman: untyped = t.distancesHuffman
+  template litTab: untyped = t.litTab
+  template distTab: untyped = t.distTab
   if fixedCodes:
     literalsHuffman = initHuffman(fixedLitLenCodeLengths)
     distancesHuffman = initHuffman(fixedDistanceCodeLengths)
@@ -182,7 +202,6 @@ proc inflateBlock(
   # 10..11 kind (1 literal, 2 length, 3 end of block), 16..31 literal or base.
   # Distance entry: bits 0..4 code length, 5..9 extra bits, 16..31 base.
   # A zero entry means the code is longer than fastBits: take the slow path.
-  var litTab, distTab: array[1 shl fastBits, uint32]
   for k in 0 ..< (1 shl fastBits):
     let e = literalsHuffman.fast[k]
     if e != 0:
@@ -204,6 +223,19 @@ proc inflateBlock(
         distTab[k] = (uint32(baseDistances[sym]) shl 16) or
           (uint32(baseDistanceExtraBits[sym]) shl 5) or uint32(d shr fastBits)
 
+  decodeSymbols(dst, b, op, maxSize, t)
+
+proc decodeSymbols(
+  dst: var string,
+  b: var BitStreamReader,
+  op: var int,
+  maxSize: int,
+  t: var BlockTables
+) {.noinline, raises: [QippyError].} =
+  template literalsHuffman: untyped = t.literalsHuffman
+  template distancesHuffman: untyped = t.distancesHuffman
+  template litTab: untyped = t.litTab
+  template distTab: untyped = t.distTab
   # The loop keeps the bit state in locals. sync writes it back to b for the
   # checked reader paths; load reads it again afterwards.
   var
