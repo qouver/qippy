@@ -56,8 +56,11 @@ proc crc32*(src: pointer, len: int): uint32 {.raises: [].} =
 
   var pos: int
 
-  when allowSimd:
-    when defined(amd64):
+  when allowSimd and defined(arm64) and defined(macosx):
+    # M1 has CRC32*, Pi 3, 4 does not
+    return crc32Armv8aCrypto(src, len)
+  else:
+    when allowSimd and defined(amd64):
       let
         leaf1 = cpuid(1, 0)
         sse41 = (leaf1[2] and (1 shl 19)) != 0
@@ -66,11 +69,9 @@ proc crc32*(src: pointer, len: int): uint32 {.raises: [].} =
         let simdLen = (len div 16) * 16 # Multiple of 16
         result = not crc32Sse41Pcmul(src[0].addr, simdLen, not result)
         pos += simdLen
-    elif defined(arm64) and defined(macosx): # M1 has CRC32*, Pi 3, 4 does not
-      return crc32Armv8aCrypto(src, len)
 
-  if pos < len:
-    result = not crc32(src[pos].addr, len - pos, not result)
+    if pos < len:
+      result = not crc32(src[pos].addr, len - pos, not result)
 
 proc crc32*(src: string): uint32 {.inline.} =
   crc32(src.cstring, src.len)
