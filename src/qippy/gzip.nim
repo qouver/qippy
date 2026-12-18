@@ -57,7 +57,13 @@ proc uncompressGzip*(
   if fhcrc:
     if pos + 2 >= len:
       failUncompress()
-    # TODO: Need to implement this with a test file
+    # RFC 1952: two least significant bytes of the CRC32 of all header bytes
+    # before the CRC16 field, stored little-endian.
+    let
+      stored = uint16(src[pos]) or (uint16(src[pos + 1]) shl 8)
+      computed = uint16(crc32(src, pos) and 0xffff'u32)
+    if stored != computed:
+      raise newException(QippyError, "Header CRC16 verification failed")
     pos += 2
 
   if pos + 8 >= len:
