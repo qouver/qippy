@@ -431,6 +431,9 @@ proc inflate*(
   len, pos: int,
   maxSize = DefaultMaxDecompressedSize
 ) {.raises: [QippyError].} =
+  if maxSize < 0:
+    raise newException(QippyError, "Invalid size limit " & $maxSize)
+
   var
     b = BitStreamReader(src: src, len: len, pos: pos)
     op: int
