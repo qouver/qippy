@@ -2,6 +2,64 @@
 
 Notable changes to qippy, newest first.
 
+## 0.2.2
+
+Patch release for security and reliability, plus a speedup on long single-byte
+runs. Text and binary decompression are still slower than C zlib; closing that
+gap is planned for 0.2.3.
+
+### Behavior changes
+
+- `extractAll`: `maxSize` is now a total budget for the whole call. Before, it
+  applied to each entry. An archive whose total output exceeds it raises
+  `QippyError`, so pass a larger `maxSize` for large archives. `extractFile` is
+  unchanged.
+- gzip: the header CRC16 (FHCRC) is now verified. A stream with a bad header CRC
+  raises `QippyError`, as C zlib already does.
+- zip: an entry with an empty file name makes the archive fail to open with
+  `QippyError`. Before, it raised an `IndexDefect`.
+- zip: header offsets and sizes that are negative or do not fit in `int` raise
+  `QippyError`.
+- tar: a GNU long name is cut at its first NUL byte. Before, a name such as
+  `..\0junk` could bypass the parent-directory check.
+- `uncompress` and the other decode entry points: a negative `maxSize` raises
+  `QippyError`.
+
+### Security and reliability
+
+- Crafted zip64 or central-directory values could become negative when converted
+  to `int`. Reads then went outside the mapped file in builds with checks off,
+  and raised `RangeDefect` in checked builds. These values are now rejected with
+  `QippyError`.
+- On 32-bit targets, the zip writer's 64-bit field copy read 8 bytes from a
+  4-byte `int`. It now widens the value first.
+- The deflate HCLEN trim loop tested the wrong condition. Compressed output is
+  unchanged on the inputs checked.
+- New tests: a differential test against C zlib (same accept and reject results,
+  identical output), boundary tests for inflate limits, and zip and tar edge
+  cases.
+- The CI sanitizer job now runs UndefinedBehaviorSanitizer. Its null check is
+  off there: under gcc on Linux it reports Nim's thread-local error flag, which
+  the normal build never dereferences as null. AddressSanitizer still reports
+  real null dereferences.
+- `docs/unchecked-audit.md` lists every unchecked access under `src/qippy/`
+  with the invariant that keeps it in bounds.
+
+### Performance
+
+- Long runs of one repeated byte (distance 1, more than 16 bytes) are written as
+  whole 64-bit words. On 20 MiB of zeros, decompression is about 1.9 times faster
+  than 0.2.1 in a same-session comparison: about 7039 MB/s against 3640 MB/s
+  (median of three rounds, Apple M2).
+- Text and binary are not faster in this release. On Apple M2 with synthetic
+  inputs, qippy decompresses text at about 0.80 times and binary-like data at
+  about 0.68 times the speed of C zlib 1.2.12. Real corpus files reach 0.65 to
+  0.77 times.
+- Peak memory of the benchmark process is unchanged (221.8 MiB; 0.2.1 was
+  221.7 MiB).
+- x86-64 numbers are not part of this release. Full figures, memory and raw
+  output: `tests/bench_results/decompress-0.2.2.txt`.
+
 ## 0.2.1
 
 Patch release. Decompression is faster on text, binary-like and random input,

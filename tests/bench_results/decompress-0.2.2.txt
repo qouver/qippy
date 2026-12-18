@@ -1,0 +1,75 @@
+Decompression benchmark: qippy 0.2.2 against qippy 0.2.1 and C zlib
+
+Harness: tests/bench_decompress.nim (same file compiled for both versions)
+Inputs: 20 MiB synthetic inputs with a fixed seed, zlib level 6 streams; the real-corpus rows use the files in tests/data.
+Throughput: three rounds per process; medians below are over the three rounds.
+MB = 10^6 bytes.
+
+Machine: Apple M2, macOS 27.3, load average about 2.5 to 3.5 during the runs
+Nim 2.4.4 (Apple clang), release build, C zlib 1.2.12 from the macOS SDK
+Code measured: 0.2.2 = commit 34eb8f3 (version bump on top of the merged 0.2.2 work); the later commit 21b3589 changes only CI and not src/.
+
+Medians (MB/s), qippy 0.2.2 against C zlib in the same runs
+dataset         0.2.2 qippy   C zlib   ratio
+text                 1047.9   1307.3    0.80
+binary               1633.9   2397.5    0.68
+random              21163.8  12293.1    1.72
+zeros                7039.2   4200.3    1.68
+alice29.txt           759.8    983.3    0.77
+urls.10K              661.2    919.1    0.72
+paper-100k.pdf        431.1    604.0    0.71
+geo.protodata        1844.6   2818.0    0.65
+tor-list.gold         460.5    707.6    0.65
+
+Same-session A/B against the 0.2.1 tag (tests/bench_decompress.nim ab mode, 3 rounds, median ratio candidate/baseline)
+Baseline is 0.2.1 (tag 0.2.1); candidate is 0.2.2 (commit 34eb8f3). Machine load was about 3 during this run.
+dataset         0.2.1 MB/s   0.2.2 MB/s   median ratio
+text                 1052.0       1046.6   0.9948
+binary               1648.6       1616.7   0.9898
+random              21537.3      21556.2   1.0027
+zeros                3610.6       6936.5   1.9171
+alice29.txt           784.1        782.0   0.9993
+urls.10K              670.1        666.3   0.9939
+paper-100k.pdf        438.5        436.3   0.9951
+geo.protodata        2125.5       2095.8   0.9807
+tor-list.gold         457.6        455.1   0.9947
+
+Peak resident memory of the whole benchmark process (one run): 0.2.1 = 232505344 bytes (221.7 MiB); 0.2.2 = 221.8 MiB.
+The 0.2.1 per-input memory table was not repeated for this release.
+
+== round 1, 0.2.2 (both engines)
+dataset         bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text             20971521     6391245      1047.5     1305.6   3.28
+binary           20971520     2043458      1636.3     2406.9  10.26
+random           20971520    20977926     21163.8    12250.3   1.00
+zeros            20971520       20393      7113.0     4172.6  1028.37
+alice29.txt        152089       54404       754.5      983.3   2.80
+urls.10K           702087      222613       659.5      919.7   3.15
+paper-100k.pdf     102400       81312       430.2      604.0   1.26
+geo.protodata      118588       15131      1877.4     2793.1   7.84
+tor-list.gold    14718176     7319332       460.5      706.8   2.01
+
+== round 2, 0.2.2 (both engines)
+dataset         bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text             20971521     6391245      1047.9     1307.3   3.28
+binary           20971520     2043458      1630.6     2397.5  10.26
+random           20971520    20977926     21063.7    12353.4   1.00
+zeros            20971520       20393      7039.2     4201.0  1028.37
+alice29.txt        152089       54404       759.8      976.8   2.80
+urls.10K           702087      222613       661.7      917.7   3.15
+paper-100k.pdf     102400       81312       431.1      603.1   1.26
+geo.protodata      118588       15131      1844.6     2818.0   7.84
+tor-list.gold    14718176     7319332       461.7      707.6   2.01
+
+== round 3, 0.2.2 (both engines)
+dataset         bytes     compressed  qippy MB/s  zlib MB/s  ratio
+text             20971521     6391245      1049.7     1307.4   3.28
+binary           20971520     2043458      1633.9     2391.3  10.26
+random           20971520    20977926     21303.5    12293.1   1.00
+zeros            20971520       20393      6960.7     4200.3  1028.37
+alice29.txt        152089       54404       760.4      987.3   2.80
+urls.10K           702087      222613       661.2      919.1   3.15
+paper-100k.pdf     102400       81312       432.6      604.1   1.26
+geo.protodata      118588       15131      1788.9     2854.7   7.84
+tor-list.gold    14718176     7319332       459.2      707.6   2.01
+

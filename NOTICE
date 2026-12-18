@@ -1,0 +1,13 @@
+NOTICE
+
+qippy is a maintained fork of zippy (https://github.com/guzba/zippy), a pure
+Nim implementation of deflate, zlib, gzip and zip. zippy is released under the
+MIT License. The upstream copyright notice is kept in the LICENSE file.
+
+Fork point: upstream zippy commit e41dfa36, a merge of pull request #111
+("Fix Huffman code histogram overflow past 255 symbols"). qippy starts from
+that commit, which includes the fix that zippy 0.10.20 does not have.
+
+Rename: the fork was renamed from zippy to qippy in commit c2ae0f1.
+
+Changes made in this fork are listed in CHANGELOG.md.

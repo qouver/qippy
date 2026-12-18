@@ -36,6 +36,12 @@ iterator walkFiles*(reader: ZipArchiveReader): string =
     if record.kind == FileRecord:
       yield record.path
 
+proc checkedInt(v: uint32 | uint64): int =
+  # Header fields are untrusted; reject values that cannot be an int offset.
+  if uint64(v) > uint64(int.high):
+    failArchiveEOF()
+  v.int
+
 proc extractFile*(
   reader: ZipArchiveReader, path: string,
   maxSize = DefaultMaxDecompressedSize
@@ -57,7 +63,8 @@ proc extractFile*(
 
   var pos = record.fileHeaderOffset
 
-  if pos + fileHeaderLen > reader.memFile.size:
+  # Header offsets come from archive fields; reject negative and overflow.
+  if pos < 0 or pos > reader.memFile.size - fileHeaderLen:
     failArchiveEOF()
 
   if read32(src, pos) != fileHeaderSignature:
@@ -77,7 +84,8 @@ proc extractFile*(
 
   pos += fileHeaderLen + fileNameLen + extraFieldLen
 
-  if pos + record.compressedSize > reader.memFile.size:
+  if pos < 0 or record.compressedSize < 0 or
+      record.compressedSize > reader.memFile.size - pos:
     failArchiveEOF()
 
   if record.compressedSize > maxSize or record.uncompressedSize > maxSize:
@@ -221,7 +229,8 @@ proc openZipArchive*(
     if zip64:
       let
         zip64EndOfCentralDirectoryDiskNumber = read32(src, eocd - 20 + 4)
-        zip64EndOfCentralDirectoryStart = read64(src, eocd - 20 + 8).int
+        zip64EndOfCentralDirectoryStart =
+          checkedInt(read64(src, eocd - 20 + 8))
         numDisks = read32(src, eocd - 20 + 16)
 
       if zip64EndOfCentralDirectoryDiskNumber != 0:
@@ -231,7 +240,7 @@ proc openZipArchive*(
         raise newException(QippyError, "Unsupported archive, num disks")
 
       var pos = zip64EndOfCentralDirectoryStart
-      if pos + 64 > result.memFile.size:
+      if pos < 0 or pos > result.memFile.size - 64:
         failArchiveEOF()
 
       if read32(src, pos) != zip64EndOfCentralDirectorySignature:
@@ -241,20 +250,20 @@ proc openZipArchive*(
         # endOfCentralDirectorySize = read64(src, pos + 4).int
         # versionMadeBy = read16(src, pos + 12)
         # minVersionToExtract = read16(src, pos + 14)
-      diskNumber = read32(src, pos + 16).int
-      startDisk = read32(src, pos + 20).int
-      numRecordsOnDisk = read64(src, pos + 24).int
-      numCentralDirectoryRecords = read64(src, pos + 32).int
-      centralDirectorySize = read64(src, pos + 40).int
-      centralDirectoryStart = read64(src, pos + 48).int
+      diskNumber = checkedInt(read32(src, pos + 16))
+      startDisk = checkedInt(read32(src, pos + 20))
+      numRecordsOnDisk = checkedInt(read64(src, pos + 24))
+      numCentralDirectoryRecords = checkedInt(read64(src, pos + 32))
+      centralDirectorySize = checkedInt(read64(src, pos + 40))
+      centralDirectoryStart = checkedInt(read64(src, pos + 48))
         # anotherDisk = read64(src, pos + 56).int
     else:
       diskNumber = read16(src, eocd + 4).int
       startDisk = read16(src, eocd + 6).int
       numRecordsOnDisk = read16(src, eocd + 8).int
       numCentralDirectoryRecords = read16(src, eocd + 10).int
-      centralDirectorySize = read32(src, eocd + 12).int
-      centralDirectoryStart = read32(src, eocd + 16).int
+      centralDirectorySize = checkedInt(read32(src, eocd + 12))
+      centralDirectoryStart = checkedInt(read32(src, eocd + 16))
         # commentLen = read16(src, eocd + 20).int
 
     if diskNumber != 0:
@@ -280,13 +289,17 @@ proc openZipArchive*(
           centralDirectoryStart
       socdOffset = socd - centralDirectoryStart
 
+    # A negative offset makes every record header offset negative.
+    if socdOffset < 0:
+      failArchiveEOF()
+
     var pos = socdOffset + centralDirectoryStart
 
     if eocd + 22 > result.memFile.size:
       failArchiveEOF()
 
     for _ in 0 ..< numCentralDirectoryRecords:
-      if pos + 46 > result.memFile.size:
+      if pos < 0 or pos > result.memFile.size - 46:
         failArchiveEOF()
 
       if read32(src, pos) != centralDirectoryFileHeaderSignature:
@@ -314,14 +327,17 @@ proc openZipArchive*(
         raise newException(QippyError, "Invalid file disk number")
 
       var
-        compressedSize = read32(src, pos + 20).int
-        uncompressedSize = read32(src, pos + 24).int
-        fileHeaderOffset = read32(src, pos + 42).int
+        compressedSize = checkedInt(read32(src, pos + 20))
+        uncompressedSize = checkedInt(read32(src, pos + 24))
+        fileHeaderOffset = checkedInt(read32(src, pos + 42))
 
       pos += 46
 
-      if pos + fileNameLen > result.memFile.size:
+      if pos < 0 or pos > result.memFile.size - fileNameLen:
         failArchiveEOF()
+
+      if fileNameLen == 0:
+        raise newException(QippyError, "Invalid empty file name")
 
       var fileName = newString(fileNameLen)
       copyMem(fileName[0].addr, src[pos].addr, fileNameLen)
@@ -332,17 +348,24 @@ proc openZipArchive*(
       pos += fileNameLen
 
       block: # Handle zip64 values as needed
+        if extraFieldLen > result.memFile.size - pos:
+          failArchiveEOF()
+
         var extraFieldsOffset = pos
 
         while extraFieldsOffset < pos + extraFieldLen:
-          if pos + 4 > result.memFile.size:
+          if extraFieldsOffset < 0 or
+              extraFieldsOffset > pos + extraFieldLen - 4:
             failArchiveEOF()
 
           let
-            fieldId = read16(src, pos + 0)
-            fieldLen = read16(src, pos + 2).int
+            fieldId = read16(src, extraFieldsOffset + 0)
+            fieldLen = read16(src, extraFieldsOffset + 2).int
 
           extraFieldsOffset += 4
+
+          if fieldLen > result.memFile.size - extraFieldsOffset:
+            failArchiveEOF()
 
           if fieldId != zip64ExtraFieldId:
             extraFieldsOffset += fieldLen
@@ -353,25 +376,33 @@ proc openZipArchive*(
             if uncompressedSize == 0xffffffff:
               if zip64ExtrasOffset + 8 > extraFieldsOffset + fieldLen:
                 failArchiveEOF()
-              uncompressedSize = read64(src, zip64ExtrasOffset).int
+              uncompressedSize = checkedInt(read64(src, zip64ExtrasOffset))
               zip64ExtrasOffset += 8
 
             if compressedSize == 0xffffffff:
               if zip64ExtrasOffset + 8 > extraFieldsOffset + fieldLen:
                 failArchiveEOF()
-              compressedSize = read64(src, zip64ExtrasOffset).int
+              compressedSize = checkedInt(read64(src, zip64ExtrasOffset))
               zip64ExtrasOffset += 8
 
             if fileHeaderOffset == 0xffffffff:
               if zip64ExtrasOffset + 8 > extraFieldsOffset + fieldLen:
                 failArchiveEOF()
-              fileHeaderOffset = read64(src, zip64ExtrasOffset).int
+              fileHeaderOffset = checkedInt(read64(src, zip64ExtrasOffset))
               zip64ExtrasOffset += 8
             break
 
+      if compressedSize < 0 or uncompressedSize < 0:
+        raise newException(QippyError, "Invalid entry size")
+
+      if fileHeaderOffset < 0 or
+          fileHeaderOffset > result.memFile.size - socdOffset:
+        failArchiveEOF()
+      let recordHeaderOffset = fileHeaderOffset + socdOffset
+
       pos += extraFieldLen + fileCommentLen
 
-      if pos > socdOffset + centralDirectoryStart + centralDirectorySize:
+      if pos < socd or pos - socd > centralDirectorySize:
         raise newException(QippyError, "Invalid central directory size")
 
       let utf8FileName =
@@ -392,7 +423,7 @@ proc openZipArchive*(
 
       result.records[utf8FileName] = ZipArchiveRecord(
         kind: recordKind,
-        fileHeaderOffset: fileHeaderOffset.int + socdOffset,
+        fileHeaderOffset: recordHeaderOffset,
         path: utf8FileName,
         compressedSize: compressedSize,
         uncompressedSize: uncompressedSize,
@@ -416,6 +447,8 @@ proc extractAll*(
   ## Extracts the files stored in archive to the destination directory.
   ## The path to the destination directory must exist.
   ## The destination directory itself must not exist (it is not overwitten).
+  ## `maxSize` is the total uncompressed size budget for the whole call. An
+  ## archive whose total output exceeds `maxSize` raises `QippyError`.
   if dest == "" or dirExists(dest):
     raise newException(QippyError, "Destination " & dest & " already exists")
 
@@ -433,6 +466,7 @@ proc extractAll*(
   for _, record in reader.records:
     record.path.verifyPathIsSafeToExtract()
 
+  var remaining = maxSize
   try:
     # Create the directories and write the extracted files
     for _, record in reader.records:
@@ -441,15 +475,20 @@ proc extractAll*(
         createDir(dest / record.path)
       of FileRecord:
         createDir(dest / splitFile(record.path).dir)
-        writeFile(dest / record.path, reader.extractFile(record.path, maxSize))
+        let contents = reader.extractFile(record.path, remaining)
+        writeFile(dest / record.path, contents)
         setFilePermissions(dest / record.path, record.filePermissions)
+        remaining -= contents.len
 
     # Set last modification time as a second pass otherwise directories get
     # updated last modification times as files are added on Mac.
     for _, record in reader.records:
+      let headerOffset = record.fileHeaderOffset
+      if headerOffset < 0 or headerOffset > reader.memFile.size - 14:
+        failArchiveEOF()
       let
-        lastModifiedTime = read16(src, record.fileHeaderOffset + 10)
-        lastModifiedDate = read16(src, record.fileHeaderOffset + 12)
+        lastModifiedTime = read16(src, headerOffset + 10)
+        lastModifiedDate = read16(src, headerOffset + 12)
         lastModified = parseMsDosDateTime(lastModifiedTime, lastModifiedDate)
       setLastModificationTime(dest / record.path, lastModified)
 
@@ -485,7 +524,7 @@ when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
 
     proc add64(dst: var string, v: int | int64 | uint | uint64) =
       dst.setLen(dst.len + 8)
-      var tmp = v
+      var tmp = uint64(v) # Widen int so 32-bit int copies 8 valid bytes
       copyMem(dst[^8].addr, tmp.addr, 8)
 
     proc msdos(time: Time): (uint16, uint16) =

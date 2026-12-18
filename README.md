@@ -28,8 +28,10 @@ let text = reader.extractFile("readme.txt")
 
 Decompression and extraction accept data from anywhere, so use the limits:
 
-- `uncompress(data, maxSize = ...)` and `extractAll`/`extractFile` take a `maxSize`
-  (default 1 GiB). A stream that expands past it raises `QippyError`.
+- `uncompress(data, maxSize = ...)` and `extractFile` limit one stream or one entry
+  with `maxSize`. `extractAll` limits the total output of the call with `maxSize`
+  (default 1 GiB). Output past the limit raises `QippyError`. An archive whose total
+  output exceeds the limit needs a larger `maxSize`.
 - Tar extraction refuses any path whose components include a symlink created by the
   same archive, so an archive cannot write outside the destination directory.
 - Report security problems privately; see [SECURITY.md](SECURITY.md).
@@ -59,11 +61,11 @@ Simple examples using Qippy can be found in the [examples/](https://github.com/q
 
 ## Performance
 
-Decompression for this fork is measured against C zlib on the same bytes, with [tests/bench_decompress.nim](tests/bench_decompress.nim). On an Apple M2, 20 MiB inputs, median of three rounds: text decompresses at about 1057 MB/s against 1312 MB/s for C zlib, binary-like data at about 1659 MB/s against 2407 MB/s, random data at about 21760 MB/s against 12516 MB/s, and zeros at about 3640 MB/s against 4334 MB/s. The full figures, memory and raw output are in [tests/bench_results/decompress-0.2.1.txt](tests/bench_results/decompress-0.2.1.txt). Run it yourself with `nim c -r -d:release tests/bench_decompress.nim`.
+Decompression for this fork is measured against C zlib on the same bytes, with [tests/bench_decompress.nim](tests/bench_decompress.nim). On an Apple M2, 20 MiB inputs, median of three rounds: text decompresses at about 1048 MB/s against 1307 MB/s for C zlib, binary-like data at about 1634 MB/s against 2398 MB/s, and zeros at about 7039 MB/s against 4200 MB/s. Random data is stored blocks and is copied, not decoded: about 21164 MB/s against 12293 MB/s. Real corpus files decompress at 0.65 to 0.77 times zlib's speed. Text and binary are still slower than zlib; closing that gap is planned for 0.2.3. The full figures, memory and raw output are in [tests/bench_results/decompress-0.2.2.txt](tests/bench_results/decompress-0.2.2.txt), and the previous release's figures are in [tests/bench_results/decompress-0.2.1.txt](tests/bench_results/decompress-0.2.1.txt). Run it yourself with `nim c -r -d:release tests/bench_decompress.nim`.
 
-The tables below are upstream zippy and nim-lang/zip results. They were not re-measured for this fork. Benchmarks can be run comparing different deflate implementations, see [tests/benchmark.nim](https://github.com/guzba/zippy/blob/master/tests/benchmark.nim).
+The tables below are upstream zippy and nim-lang/zip results. They were not re-measured for this fork. Their benchmark, [tests/benchmark.nim](https://github.com/guzba/zippy/blob/master/tests/benchmark.nim), lives in the zippy repository and is not part of this one. This repository's decompression benchmark is [tests/bench_decompress.nim](tests/bench_decompress.nim), described above.
 
-`nim c --gc:arc -d:release -r .\tests\benchmark.nim`
+To run the upstream benchmark, clone zippy and run `nim c --gc:arc -d:release -r tests/benchmark.nim` from its root.
 
 The times below are measured on a Ryzen 5 5600X.
 

@@ -361,7 +361,7 @@ proc deflate*(dst: var string, src: ptr UncheckedArray[uint8], len, level: int) 
         clclOrdered[i] = clCodeLengths[clclOrder[i]]
 
       var hclen = clclOrdered.len
-      while clclOrdered[hclen - 1] == 0 and clclOrdered.len > 4:
+      while hclen > 4 and clclOrdered[hclen - 1] == 0:
         dec hclen
       hclen -= 4
 

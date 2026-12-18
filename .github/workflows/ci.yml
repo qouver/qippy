@@ -57,13 +57,16 @@ jobs:
         with:
           nim-version: '2.4.2'
           repo-token: ${{ github.token }}
-      - name: Build the fuzzers with AddressSanitizer
+      - name: Build the fuzzers with AddressSanitizer and UndefinedBehaviorSanitizer
         run: |
           set -euo pipefail
-          nim c -d:release --passC:"-fsanitize=address -fno-omit-frame-pointer -g" \
-            --passL:"-fsanitize=address" -o:"$RUNNER_TEMP/fuzz_uncompress" tests/fuzz/fuzz_uncompress.nim
-          nim c -d:release --passC:"-fsanitize=address -fno-omit-frame-pointer -g" \
-            --passL:"-fsanitize=address" -o:"$RUNNER_TEMP/fuzz_archive" tests/fuzz/fuzz_archive.nim
+          # UBSan's null check flags Nim's thread-local error flag (nimErr_) under gcc
+          # on Linux, a non-null address that the normal build uses; ASan still
+          # reports real null dereferences.
+          nim c -d:release --passC:"-fsanitize=address,undefined -fno-sanitize=null -fno-omit-frame-pointer -fno-sanitize-recover=undefined -g" \
+            --passL:"-fsanitize=address,undefined" -o:"$RUNNER_TEMP/fuzz_uncompress" tests/fuzz/fuzz_uncompress.nim
+          nim c -d:release --passC:"-fsanitize=address,undefined -fno-sanitize=null -fno-omit-frame-pointer -fno-sanitize-recover=undefined -g" \
+            --passL:"-fsanitize=address,undefined" -o:"$RUNNER_TEMP/fuzz_archive" tests/fuzz/fuzz_archive.nim
       - name: Create tar and zip seeds
         env:
           SEED_DIR: ${{ runner.temp }}/seedsrc
