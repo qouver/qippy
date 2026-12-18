@@ -14,8 +14,7 @@
 ##
 ## Known differences, listed explicitly rather than skipped:
 ## - gzip FEXTRA: C zlib accepts the extra field; qippy rejects with
-##   "Currently unsupported flags are set" (safe by design, plan section 6.5).
-## - gzip FHCRC: qippy and zlib both validate the header CRC16 (task T-301).
+##   "Currently unsupported flags are set" (safe by design).
 ## - Trailing bytes after a zlib or gzip stream: C zlib accepts the stream and
 ##   reports the unused input; qippy reads the trailer from the end of the
 ##   buffer and rejects. Raw deflate has no trailer, so both accept trailing
@@ -79,8 +78,6 @@ proc inflateInit2(strm: ptr ZStream, windowBits: cint, version: cstring,
     streamSize: cint): cint {.importc: "inflateInit2_", cdecl.}
 proc inflate(strm: ptr ZStream, flush: cint): cint {.importc, cdecl.}
 proc inflateEnd(strm: ptr ZStream): cint {.importc, cdecl.}
-proc zlibCrc32(crc: culong, buf: pointer, len: cuint): culong
-    {.importc: "crc32", cdecl.}
 
 proc initRng(seed: uint64): Rng =
   Rng(state: seed)
@@ -199,43 +196,6 @@ proc isGzip(src: string): bool =
 proc gzipFlag(src: string, mask: uint8): bool =
   isGzip(src) and (uint8(src[3]) and mask) != 0'u8
 
-proc gzipHcrcPos(src: string): int =
-  ## Returns the offset of the FHCRC field, or -1 when absent or malformed.
-  if not gzipFlag(src, 0b0000_0010'u8):
-    return -1
-  let flg = uint8(src[3])
-  var pos = 10
-  if (flg and 0b0000_0100'u8) != 0: # FEXTRA
-    if pos + 2 > src.len:
-      return -1
-    let xlen = int(uint8(src[pos])) or (int(uint8(src[pos + 1])) shl 8)
-    pos += 2 + xlen
-  if (flg and 0b0000_1000'u8) != 0: # FNAME
-    while pos < src.len and src[pos] != '\0':
-      inc pos
-    if pos >= src.len:
-      return -1
-    inc pos
-  if (flg and 0b0001_0000'u8) != 0: # FCOMMENT
-    while pos < src.len and src[pos] != '\0':
-      inc pos
-    if pos >= src.len:
-      return -1
-    inc pos
-  if pos + 2 > src.len:
-    return -1
-  pos
-
-proc gzipHcrcExpected(src: string, pos: int): uint16 =
-  uint16(zlibCrc32(culong(0), src.cstring, cuint(pos)) and culong(0xffff))
-
-proc gzipHcrcMismatch(src: string, pos: var int): bool =
-  pos = gzipHcrcPos(src)
-  if pos < 0:
-    return false
-  let stored = uint16(uint8(src[pos])) or (uint16(uint8(src[pos + 1])) shl 8)
-  gzipHcrcExpected(src, pos) != stored
-
 proc outputDiff(q: string, zBuf: string, zLen: int): string =
   if q.len != zLen:
     return &"qippy len {q.len} vs zlib len {zLen}"
@@ -291,34 +251,7 @@ proc checkInput(iteration: int, label, src: string,
       doAssert false, &"iteration {iteration} ({label}) {fmt}: zlib accepted ({zr.outputLen} bytes, {zr.leftover} left) but qippy rejected: {qippyError}"
 
   elif not zr.accepted and qippyAccepted:
-    # Listed exception where qippy accepts and zlib rejects.
-    var hcrcPos = -1
-    if fmt == dfGzip and gzipHcrcMismatch(src, hcrcPos):
-      # qippy validates FHCRC. If a mismatch slips through, repair the header
-      # CRC16 and confirm both decoders accept with identical output, so this
-      # exception covers only the missed header check.
-      var fixed = src
-      let crc = gzipHcrcExpected(src, hcrcPos)
-      fixed[hcrcPos] = char(crc and 0xff'u16)
-      fixed[hcrcPos + 1] = char(crc shr 8)
-      let fixedZ = zlibDecompress(fixed, dfGzip, zBuf)
-      doAssert fixedZ.accepted,
-        &"iteration {iteration} ({label}) {fmt}: FHCRC exception, but zlib still rejects the repaired header (code {fixedZ.code})"
-      var fixedQ = ""
-      var fixedQOk = true
-      var fixedQError = ""
-      try:
-        fixedQ = uncompress(fixed, dfGzip, MaxOutput)
-      except QippyError as e:
-        fixedQOk = false
-        fixedQError = e.msg
-      doAssert fixedQOk,
-        &"iteration {iteration} ({label}) {fmt}: FHCRC exception, but qippy rejects the repaired header: {fixedQError}"
-      let diff = outputDiff(fixedQ, zBuf, fixedZ.outputLen)
-      doAssert diff.len == 0,
-        &"iteration {iteration} ({label}) {fmt}: FHCRC exception output differs: {diff}"
-    else:
-      doAssert false, &"iteration {iteration} ({label}) {fmt}: zlib rejected (code {zr.code}) but qippy accepted {qippyOutput.len} bytes"
+    doAssert false, &"iteration {iteration} ({label}) {fmt}: zlib rejected (code {zr.code}) but qippy accepted {qippyOutput.len} bytes"
 
 proc main() =
   let iterations = parseInt(getEnv("QIPPY_DIFF_ITERATIONS", $DefaultIterations))
