@@ -379,6 +379,14 @@ proc decodeSymbols(
     if copyLength <= 16 and distance >= 8:
       copy64(outp, outp, lop, lop - distance)
       copy64(outp, outp, lop + 8, lop - distance + 8)
+    # Short runs stay on the generic path: the splat measured about 4% slower on geo.protodata.
+    elif distance == 1 and copyLength > 16:
+      # The last write overshoots at most 7 bytes, inside the 13-byte slack.
+      let pat = uint64(outp[lop - 1]) * 0x0101010101010101'u64
+      var i = 0
+      while i < copyLength:
+        write64(outp, lop + i, pat)
+        i += 8
     else:
       var
         copyFrom = lop - distance
