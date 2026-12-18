@@ -28,8 +28,10 @@ let text = reader.extractFile("readme.txt")
 
 Decompression and extraction accept data from anywhere, so use the limits:
 
-- `uncompress(data, maxSize = ...)` and `extractAll`/`extractFile` take a `maxSize`
-  (default 1 GiB). A stream that expands past it raises `QippyError`.
+- `uncompress(data, maxSize = ...)` and `extractFile` limit one stream or one entry
+  with `maxSize`. `extractAll` limits the total output of the call with `maxSize`
+  (default 1 GiB). Output past the limit raises `QippyError`. An archive whose total
+  output exceeds the limit needs a larger `maxSize`.
 - Tar extraction refuses any path whose components include a symlink created by the
   same archive, so an archive cannot write outside the destination directory.
 - Report security problems privately; see [SECURITY.md](SECURITY.md).

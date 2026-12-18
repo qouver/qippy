@@ -440,6 +440,8 @@ proc extractAll*(
   ## Extracts the files stored in archive to the destination directory.
   ## The path to the destination directory must exist.
   ## The destination directory itself must not exist (it is not overwitten).
+  ## `maxSize` is the total uncompressed size budget for the whole call. An
+  ## archive whose total output exceeds `maxSize` raises `QippyError`.
   if dest == "" or dirExists(dest):
     raise newException(QippyError, "Destination " & dest & " already exists")
 
@@ -457,6 +459,7 @@ proc extractAll*(
   for _, record in reader.records:
     record.path.verifyPathIsSafeToExtract()
 
+  var remaining = maxSize
   try:
     # Create the directories and write the extracted files
     for _, record in reader.records:
@@ -465,8 +468,10 @@ proc extractAll*(
         createDir(dest / record.path)
       of FileRecord:
         createDir(dest / splitFile(record.path).dir)
-        writeFile(dest / record.path, reader.extractFile(record.path, maxSize))
+        let contents = reader.extractFile(record.path, remaining)
+        writeFile(dest / record.path, contents)
         setFilePermissions(dest / record.path, record.filePermissions)
+        remaining -= contents.len
 
     # Set last modification time as a second pass otherwise directories get
     # updated last modification times as files are added on Mac.
