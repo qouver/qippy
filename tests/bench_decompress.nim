@@ -1,15 +1,18 @@
 ## Decompression benchmark: qippy against C zlib on the same bytes.
 ##
-## Inputs come from a fixed seed, so every machine and every commit decodes
-## identical data. Each input is compressed once with C zlib at level 6 and
-## both decoders must return the original bytes before anything is timed.
+## Synthetic inputs come from a fixed seed, so every machine and every commit
+## decodes identical data. Real-world inputs are read from `tests/data/`.
+## Each input is compressed once with C zlib at level 6 and both decoders must
+## return the original bytes before anything is timed.
 ##
 ## Usage (run from the repository root):
 ##   nim c -r -d:release tests/bench_decompress.nim [engine] [reps] [dataset]
 ##
 ## - engine: `qippy`, `zlib`, or `both` (default `both`)
 ## - reps: timed runs per input; the fastest is reported (default 5)
-## - dataset: one of `text`, `binary`, `random`, `zeros` (default: all)
+## - dataset: one of `text`, `binary`, `random`, `zeros`, `alice29.txt`,
+##   `urls.10K`, `paper-100k.pdf`, `geo.protodata`, `tor-list.gold`
+##   (default: all)
 ##
 ## MB in the output is 10^6 bytes. Peak memory is measured by running one
 ## engine on one dataset under `/usr/bin/time -l` (or `-v` on Linux) with
@@ -113,6 +116,9 @@ proc generate(name: string): string =
   of "binary": binaryData(DataSize)
   of "random": randomData(DataSize)
   of "zeros": zerosData(DataSize)
+  of "alice29.txt", "urls.10K", "paper-100k.pdf", "geo.protodata",
+      "tor-list.gold":
+    readFile("tests/data/" & name)
   else: raise newException(ValueError, "unknown dataset: " & name)
 
 proc fastest(run: proc (): int, reps: int, size: int): float =
@@ -131,9 +137,13 @@ when isMainModule:
   let reps = if paramCount() >= 2: parseInt(paramStr(2)) else: 5
   let only = if paramCount() >= 3: paramStr(3) else: ""
   doAssert engine in ["qippy", "zlib", "both"], "engine must be qippy, zlib or both"
-  let names = if only.len > 0: @[only] else: @["text", "binary", "random", "zeros"]
+  let names = if only.len > 0:
+    @[only]
+  else:
+    @["text", "binary", "random", "zeros", "alice29.txt", "urls.10K",
+      "paper-100k.pdf", "geo.protodata", "tor-list.gold"]
 
-  echo &"dataset  bytes     compressed  qippy MB/s  zlib MB/s  ratio"
+  echo &"dataset         bytes     compressed  qippy MB/s  zlib MB/s  ratio"
   for name in names:
     let original = generate(name)
     let packed = deflateZlib(original)
@@ -159,4 +169,4 @@ when isMainModule:
       zMbs = &"{mbs:.1f}"
 
     let ratio = float(original.len) / float(packed.len)
-    echo &"{name:<8} {original.len:>10}  {packed.len:>10}  {qMbs:>10}  {zMbs:>9}  {ratio:>5.2f}"
+    echo &"{name:<14} {original.len:>10}  {packed.len:>10}  {qMbs:>10}  {zMbs:>9}  {ratio:>5.2f}"
