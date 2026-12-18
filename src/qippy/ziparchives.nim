@@ -57,7 +57,8 @@ proc extractFile*(
 
   var pos = record.fileHeaderOffset
 
-  if pos + fileHeaderLen > reader.memFile.size:
+  # Header offsets come from archive fields; reject negative and overflow.
+  if pos < 0 or pos > reader.memFile.size - fileHeaderLen:
     failArchiveEOF()
 
   if read32(src, pos) != fileHeaderSignature:
@@ -77,7 +78,8 @@ proc extractFile*(
 
   pos += fileHeaderLen + fileNameLen + extraFieldLen
 
-  if pos + record.compressedSize > reader.memFile.size:
+  if pos < 0 or record.compressedSize < 0 or
+      record.compressedSize > reader.memFile.size - pos:
     failArchiveEOF()
 
   if record.compressedSize > maxSize or record.uncompressedSize > maxSize:
@@ -280,13 +282,17 @@ proc openZipArchive*(
           centralDirectoryStart
       socdOffset = socd - centralDirectoryStart
 
+    # A negative offset makes every record header offset negative.
+    if socdOffset < 0:
+      failArchiveEOF()
+
     var pos = socdOffset + centralDirectoryStart
 
     if eocd + 22 > result.memFile.size:
       failArchiveEOF()
 
     for _ in 0 ..< numCentralDirectoryRecords:
-      if pos + 46 > result.memFile.size:
+      if pos < 0 or pos > result.memFile.size - 46:
         failArchiveEOF()
 
       if read32(src, pos) != centralDirectoryFileHeaderSignature:
@@ -320,8 +326,11 @@ proc openZipArchive*(
 
       pos += 46
 
-      if pos + fileNameLen > result.memFile.size:
+      if pos < 0 or pos > result.memFile.size - fileNameLen:
         failArchiveEOF()
+
+      if fileNameLen == 0:
+        raise newException(QippyError, "Invalid empty file name")
 
       var fileName = newString(fileNameLen)
       copyMem(fileName[0].addr, src[pos].addr, fileNameLen)
@@ -332,17 +341,24 @@ proc openZipArchive*(
       pos += fileNameLen
 
       block: # Handle zip64 values as needed
+        if extraFieldLen > result.memFile.size - pos:
+          failArchiveEOF()
+
         var extraFieldsOffset = pos
 
         while extraFieldsOffset < pos + extraFieldLen:
-          if pos + 4 > result.memFile.size:
+          if extraFieldsOffset < 0 or
+              extraFieldsOffset > pos + extraFieldLen - 4:
             failArchiveEOF()
 
           let
-            fieldId = read16(src, pos + 0)
-            fieldLen = read16(src, pos + 2).int
+            fieldId = read16(src, extraFieldsOffset + 0)
+            fieldLen = read16(src, extraFieldsOffset + 2).int
 
           extraFieldsOffset += 4
+
+          if fieldLen > result.memFile.size - extraFieldsOffset:
+            failArchiveEOF()
 
           if fieldId != zip64ExtraFieldId:
             extraFieldsOffset += fieldLen
@@ -369,6 +385,14 @@ proc openZipArchive*(
               zip64ExtrasOffset += 8
             break
 
+      if compressedSize < 0 or uncompressedSize < 0:
+        raise newException(QippyError, "Invalid entry size")
+
+      if fileHeaderOffset < 0 or
+          fileHeaderOffset > result.memFile.size - socdOffset:
+        failArchiveEOF()
+      let recordHeaderOffset = fileHeaderOffset + socdOffset
+
       pos += extraFieldLen + fileCommentLen
 
       if pos > socdOffset + centralDirectoryStart + centralDirectorySize:
@@ -392,7 +416,7 @@ proc openZipArchive*(
 
       result.records[utf8FileName] = ZipArchiveRecord(
         kind: recordKind,
-        fileHeaderOffset: fileHeaderOffset.int + socdOffset,
+        fileHeaderOffset: recordHeaderOffset,
         path: utf8FileName,
         compressedSize: compressedSize,
         uncompressedSize: uncompressedSize,
@@ -447,9 +471,12 @@ proc extractAll*(
     # Set last modification time as a second pass otherwise directories get
     # updated last modification times as files are added on Mac.
     for _, record in reader.records:
+      let headerOffset = record.fileHeaderOffset
+      if headerOffset < 0 or headerOffset > reader.memFile.size - 14:
+        failArchiveEOF()
       let
-        lastModifiedTime = read16(src, record.fileHeaderOffset + 10)
-        lastModifiedDate = read16(src, record.fileHeaderOffset + 12)
+        lastModifiedTime = read16(src, headerOffset + 10)
+        lastModifiedDate = read16(src, headerOffset + 12)
         lastModified = parseMsDosDateTime(lastModifiedTime, lastModifiedDate)
       setLastModificationTime(dest / record.path, lastModified)
 
@@ -485,7 +512,7 @@ when (NimMajor, NimMinor, NimPatch) >= (1, 6, 0):
 
     proc add64(dst: var string, v: int | int64 | uint | uint64) =
       dst.setLen(dst.len + 8)
-      var tmp = v
+      var tmp = uint64(v) # Widen int so 32-bit int copies 8 valid bytes
       copyMem(dst[^8].addr, tmp.addr, 8)
 
     proc msdos(time: Time): (uint16, uint16) =
