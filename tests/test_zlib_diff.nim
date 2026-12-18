@@ -15,8 +15,7 @@
 ## Known differences, listed explicitly rather than skipped:
 ## - gzip FEXTRA: C zlib accepts the extra field; qippy rejects with
 ##   "Currently unsupported flags are set" (safe by design, plan section 6.5).
-## - gzip FHCRC: qippy skips the header CRC16 without validation (known gap,
-##   plan section 6.5, task T-301); zlib validates it and rejects a wrong CRC16.
+## - gzip FHCRC: qippy and zlib both validate the header CRC16 (task T-301).
 ## - Trailing bytes after a zlib or gzip stream: C zlib accepts the stream and
 ##   reports the unused input; qippy reads the trailer from the end of the
 ##   buffer and rejects. Raw deflate has no trailer, so both accept trailing
@@ -295,9 +294,9 @@ proc checkInput(iteration: int, label, src: string,
     # Listed exception where qippy accepts and zlib rejects.
     var hcrcPos = -1
     if fmt == dfGzip and gzipHcrcMismatch(src, hcrcPos):
-      # qippy skips FHCRC validation. Repair the header CRC16 and confirm both
-      # decoders then accept with identical output, so this exception covers
-      # only the skipped header check.
+      # qippy validates FHCRC. If a mismatch slips through, repair the header
+      # CRC16 and confirm both decoders accept with identical output, so this
+      # exception covers only the missed header check.
       var fixed = src
       let crc = gzipHcrcExpected(src, hcrcPos)
       fixed[hcrcPos] = char(crc and 0xff'u16)
