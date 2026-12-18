@@ -36,6 +36,12 @@ iterator walkFiles*(reader: ZipArchiveReader): string =
     if record.kind == FileRecord:
       yield record.path
 
+proc checkedInt(v: uint32 | uint64): int =
+  # Header fields are untrusted; reject values that cannot be an int offset.
+  if uint64(v) > uint64(int.high):
+    failArchiveEOF()
+  v.int
+
 proc extractFile*(
   reader: ZipArchiveReader, path: string,
   maxSize = DefaultMaxDecompressedSize
@@ -223,7 +229,8 @@ proc openZipArchive*(
     if zip64:
       let
         zip64EndOfCentralDirectoryDiskNumber = read32(src, eocd - 20 + 4)
-        zip64EndOfCentralDirectoryStart = read64(src, eocd - 20 + 8).int
+        zip64EndOfCentralDirectoryStart =
+          checkedInt(read64(src, eocd - 20 + 8))
         numDisks = read32(src, eocd - 20 + 16)
 
       if zip64EndOfCentralDirectoryDiskNumber != 0:
@@ -233,7 +240,7 @@ proc openZipArchive*(
         raise newException(QippyError, "Unsupported archive, num disks")
 
       var pos = zip64EndOfCentralDirectoryStart
-      if pos + 64 > result.memFile.size:
+      if pos < 0 or pos > result.memFile.size - 64:
         failArchiveEOF()
 
       if read32(src, pos) != zip64EndOfCentralDirectorySignature:
@@ -243,20 +250,20 @@ proc openZipArchive*(
         # endOfCentralDirectorySize = read64(src, pos + 4).int
         # versionMadeBy = read16(src, pos + 12)
         # minVersionToExtract = read16(src, pos + 14)
-      diskNumber = read32(src, pos + 16).int
-      startDisk = read32(src, pos + 20).int
-      numRecordsOnDisk = read64(src, pos + 24).int
-      numCentralDirectoryRecords = read64(src, pos + 32).int
-      centralDirectorySize = read64(src, pos + 40).int
-      centralDirectoryStart = read64(src, pos + 48).int
+      diskNumber = checkedInt(read32(src, pos + 16))
+      startDisk = checkedInt(read32(src, pos + 20))
+      numRecordsOnDisk = checkedInt(read64(src, pos + 24))
+      numCentralDirectoryRecords = checkedInt(read64(src, pos + 32))
+      centralDirectorySize = checkedInt(read64(src, pos + 40))
+      centralDirectoryStart = checkedInt(read64(src, pos + 48))
         # anotherDisk = read64(src, pos + 56).int
     else:
       diskNumber = read16(src, eocd + 4).int
       startDisk = read16(src, eocd + 6).int
       numRecordsOnDisk = read16(src, eocd + 8).int
       numCentralDirectoryRecords = read16(src, eocd + 10).int
-      centralDirectorySize = read32(src, eocd + 12).int
-      centralDirectoryStart = read32(src, eocd + 16).int
+      centralDirectorySize = checkedInt(read32(src, eocd + 12))
+      centralDirectoryStart = checkedInt(read32(src, eocd + 16))
         # commentLen = read16(src, eocd + 20).int
 
     if diskNumber != 0:
@@ -320,9 +327,9 @@ proc openZipArchive*(
         raise newException(QippyError, "Invalid file disk number")
 
       var
-        compressedSize = read32(src, pos + 20).int
-        uncompressedSize = read32(src, pos + 24).int
-        fileHeaderOffset = read32(src, pos + 42).int
+        compressedSize = checkedInt(read32(src, pos + 20))
+        uncompressedSize = checkedInt(read32(src, pos + 24))
+        fileHeaderOffset = checkedInt(read32(src, pos + 42))
 
       pos += 46
 
@@ -369,19 +376,19 @@ proc openZipArchive*(
             if uncompressedSize == 0xffffffff:
               if zip64ExtrasOffset + 8 > extraFieldsOffset + fieldLen:
                 failArchiveEOF()
-              uncompressedSize = read64(src, zip64ExtrasOffset).int
+              uncompressedSize = checkedInt(read64(src, zip64ExtrasOffset))
               zip64ExtrasOffset += 8
 
             if compressedSize == 0xffffffff:
               if zip64ExtrasOffset + 8 > extraFieldsOffset + fieldLen:
                 failArchiveEOF()
-              compressedSize = read64(src, zip64ExtrasOffset).int
+              compressedSize = checkedInt(read64(src, zip64ExtrasOffset))
               zip64ExtrasOffset += 8
 
             if fileHeaderOffset == 0xffffffff:
               if zip64ExtrasOffset + 8 > extraFieldsOffset + fieldLen:
                 failArchiveEOF()
-              fileHeaderOffset = read64(src, zip64ExtrasOffset).int
+              fileHeaderOffset = checkedInt(read64(src, zip64ExtrasOffset))
               zip64ExtrasOffset += 8
             break
 
@@ -395,7 +402,7 @@ proc openZipArchive*(
 
       pos += extraFieldLen + fileCommentLen
 
-      if pos > socdOffset + centralDirectoryStart + centralDirectorySize:
+      if pos < socd or pos - socd > centralDirectorySize:
         raise newException(QippyError, "Invalid central directory size")
 
       let utf8FileName =

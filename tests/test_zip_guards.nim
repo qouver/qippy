@@ -92,6 +92,58 @@ block z02_compressed_size_past_eof:
     finally:
       reader.close()
 
+block z01_zip64_eocd_offset_high_bit:
+  var archive = makeArchive("hello")
+  let eocd = archive.len - 22
+  put64(archive, eocd - 20 + 8, 0x8000000000000000'u64)
+  let path = workDir / "highbit_eocd_offset.zip"
+  writeFile(path, archive)
+  expectQippyError("Z-01 zip64 EOCD offset high bit"):
+    let reader = openZipArchive(path)
+    reader.close()
+
+block z01_zip64_offset_high_bit:
+  # A zip64 central directory start with bit 63 set must fail closed; a raw
+  # .int conversion raises RangeDefect or, with range checks off, wraps to a
+  # negative offset.
+  var archive = makeArchive("hello")
+  let (zip64Eocd, _) = zip64Offsets(archive)
+  put64(archive, zip64Eocd + 48, 0x8000000000000000'u64)
+  let path = workDir / "highbit_cd_start.zip"
+  writeFile(path, archive)
+  expectQippyError("Z-01 zip64 central directory start high bit"):
+    let reader = openZipArchive(path)
+    reader.close()
+
+block z02_zip64_size_high_bit:
+  var archive = makeArchive("hello")
+  let (_, centralDirectoryStart) = zip64Offsets(archive)
+  let
+    extraOffset = centralDirectoryStart + 46 +
+      int(get16(archive, centralDirectoryStart + 28))
+    extraData = extraOffset + 4 # skip field id and length
+  put64(archive, extraData + 8, 0x8000000000000000'u64) # compressed size
+  let path = workDir / "highbit_compressed_size.zip"
+  writeFile(path, archive)
+  expectQippyError("Z-02 zip64 compressed size high bit"):
+    let reader = openZipArchive(path)
+    reader.close()
+
+block z13_zip64_file_offset_high_bit:
+  var entries = initOrderedTable[string, string]()
+  entries["dir/"] = ""
+  var archive = createZipArchive(entries)
+  let (_, centralDirectoryStart) = zip64Offsets(archive)
+  let
+    extraOffset = centralDirectoryStart + 46 +
+      int(get16(archive, centralDirectoryStart + 28))
+    extraData = extraOffset + 4 # skip field id and length
+  put64(archive, extraData + 16, 0x8000000000000000'u64) # fileHeaderOffset
+  let path = workDir / "highbit_file_offset.zip"
+  writeFile(path, archive)
+  expectQippyError("Z-13 zip64 file header offset high bit"):
+    extractAll(path, workDir / "extract_highbit")
+
 block z11_empty_file_name:
   var archive = makeArchive("hello")
   let (_, centralDirectoryStart) = zip64Offsets(archive)
