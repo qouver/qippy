@@ -131,7 +131,8 @@ proc extractAll*(
           createDir(dest / splitFile(path).dir)
           createSymlink(linkname, dest / path)
         elif typeflag == 'L': # Long file names
-          longFileName = uncompressed[pos ..< pos + size]
+          # NUL ends the name, as in the fixed-size header fields.
+          longFileName = $(uncompressed[pos ..< pos + size]).cstring
         elif typeflag in ['g', 'x'] or typeflag in {'A' .. 'Z'}:
           discard
         else:
