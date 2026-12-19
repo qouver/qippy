@@ -5,7 +5,7 @@ Inputs: 20 MiB synthetic inputs with a fixed seed, zlib level 6 streams; the rea
 Throughput: three interleaved rounds in the same session; median of paired ratios.
 MB = 10^6 bytes.
 
-Machine: Apple M2, macOS 27.3, load average about 2.8 to 3.1 during the runs
+Machine: Apple M2, macOS 27.3, 1-minute load average 2.75 to 3.29 during the runs
 Nim 2.4.4 with C zlib 1.2.12 from the macOS SDK, release build
 Code measured: 0.2.2 = commit 78fb9f0 (the 0.2.2 release merge); 0.2.3 = commit 77cf113 (0.2.3 integration head before this docs commit)
 Decoded output of the 49 files in tests/data, in detected and raw-deflate modes, is identical for both versions (26 successful decodes, the other modes return the same error).
