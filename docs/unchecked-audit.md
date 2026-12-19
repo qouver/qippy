@@ -1395,15 +1395,30 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   (BS-03).
 - **Status**: PROVEN
 
-#### I-23 — `inflate.nim:324-342`
+#### I-23 — `inflate.nim:324-357`
 ```nim
   let fastLopLimit = min(outLen - maxMatchLen - 13, maxSize - maxMatchLen)
   if nb >= 0:
     while pos + 8 <= srcLen and lop <= fastLopLimit:
+      # Load the literal/length entry before the refill so the table load
+      # does not wait for the refill shift and OR. fastMask is 511 and
+      # litTab, litTotal have 512 entries.
+      let eIdx = bb and fastMask
+      var
+        eTotal = int(litTotal[eIdx])
+        e = litTab[eIdx]
       if nb < 48:
+        let oldNb = nb
         bb = bb or (read64(srcp, pos) shl nb)
         pos += (63 - nb) shr 3
         nb = nb or 56
+        # Refill writes bits from position oldNb up. When oldNb < 9 it
+        # changes the low fastBits bits, so reload the entry.
+        if oldNb < 9:
+          # fastMask is 511 and litTab, litTotal have 512 entries.
+          let eIdx = bb and fastMask
+          eTotal = int(litTotal[eIdx])
+          e = litTab[eIdx]
       # nb >= 48 here. A slow length code plus extra bits uses at most 20
       # bits, and a slow distance code plus extra bits uses at most 28 bits.
       # 20 + 28 = 48, so nb stays >= 0 and no end-of-buffer check is needed.
@@ -1423,13 +1438,21 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   shr 3` is non-negative because `nb < 48 <= 63`.
 - **Status**: PROVEN
 
-#### I-24 — `inflate.nim:345-349, 398-402`
+#### I-24 — `inflate.nim:334-340, 348-354, 408-412`
 ```nim
-      # fastMask is 511 and litTab, litTotal have 512 entries.
-      let
-        eIdx = bb and fastMask
+      # Load the literal/length entry before the refill so the table load
+      # does not wait for the refill shift and OR. fastMask is 511 and
+      # litTab, litTotal have 512 entries.
+      let eIdx = bb and fastMask
+      var
         eTotal = int(litTotal[eIdx])
         e = litTab[eIdx]
+...
+        if oldNb < 9:
+          # fastMask is 511 and litTab, litTotal have 512 entries.
+          let eIdx = bb and fastMask
+          eTotal = int(litTotal[eIdx])
+          e = litTab[eIdx]
 ...
       # fastMask is 511 and distTab, distTotal have 512 entries.
       let
@@ -1437,14 +1460,20 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
         dTotal = int(distTotal[dIdx])
         de = distTab[dIdx]
 ```
-- **What / index**: `litTab[eIdx]`, `litTotal[eIdx]`, `distTab[dIdx]`,
-  `distTotal[dIdx]`.
+- **What / index**: `litTab[eIdx]`, `litTotal[eIdx]` before the refill and
+  again in the `oldNb < 9` reload, and `distTab[dIdx]`, `distTotal[dIdx]`.
 - **Invariant**: `fastMask = (1 shl fastBits) - 1 = 511`; all four tables
   are declared `array[1 shl fastBits, ...]` = 512 entries (BlockTables, I-11
-  builds them), so both masked indices are `0..511`.
+  builds them), so every masked index is `0..511`, including the preload
+  index computed before the refill and the reload index after it. At the
+  loop head `nb >= 0` and the guard gives `pos + 8 <= srcLen`; inside the
+  refill `oldNb` is `0..47`. The refill ORs `read64(...) shl oldNb`, whose
+  low `oldNb` bits are zero, so it preserves the low 9 bits of `bb` when
+  `oldNb >= 9`. When `oldNb < 9`, the reload reads `bb` after the refill, so
+  the entry matches the new low bits. `pos` grows only in the refill.
 - **Status**: PROVEN
 
-#### I-25 — `inflate.nim:361-369, 388-396`
+#### I-25 — `inflate.nim:371-379, 398-406`
 ```nim
       elif e == 0:
         # Slow path: code longer than fastBits or invalid length symbol.
@@ -1474,7 +1503,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   access. Slow literal decoding via `decode(literalsHuffman)` is I-15.
 - **Status**: PROVEN
 
-#### I-26 — `inflate.nim:374-380, 413-421`
+#### I-26 — `inflate.nim:384-390, 423-431`
 ```nim
         let lengthIdx = int(symbol) - 257
         if lengthIdx >= baseLengths.len:
@@ -1505,7 +1534,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   Huffman decode via `decode` is I-15.
 - **Status**: PROVEN
 
-#### I-27 — `inflate.nim:422-454`
+#### I-27 — `inflate.nim:432-464`
 ```nim
       if distance > lop:
         failUncompress()
