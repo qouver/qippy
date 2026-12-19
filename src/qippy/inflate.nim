@@ -106,6 +106,14 @@ proc failOutputLimit(maxSize: int) {.noreturn, raises: [QippyError].} =
   raise newException(QippyError,
     "Decompressed data exceeds the size limit of " & $maxSize & " bytes")
 
+proc growUninit(dst: var string, newLen, usedLen: int) =
+  ## Grows the output buffer without zeroing the new tail. The caller wrote
+  ## only the first usedLen bytes, and the decoder reads only written bytes.
+  let old = move dst
+  dst = newStringUninit(newLen)
+  if usedLen > 0:
+    copyMem(addr dst[0], addr old[0], usedLen)
+
 type BlockTables = object
   ## Per-block decode tables. They live in the caller's frame so the symbol
   ## loop holds no large stack arrays: gcc's AddressSanitizer re-unpoisons
@@ -315,7 +323,7 @@ proc decodeSymbols(
   template putLiteral(v: uint8) =
     if lop >= maxSize: failOutputLimit(maxSize)
     if lop >= outLen:
-      dst.setLen(min(max(lop * 2, 2), maxSize + 16))
+      growUninit(dst, min(max(lop * 2, 2), maxSize + 16), lop)
       outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
       outLen = dst.len
     outp[lop] = v
@@ -539,7 +547,7 @@ proc decodeSymbols(
     if lop + copyLength > maxSize: failOutputLimit(maxSize)
     # Min match is 3 so leave room to overwrite by 13
     if lop + copyLength + 13 > outLen:
-      dst.setLen(min((lop + copyLength) * 2 + 10, maxSize + 16)) # At least 16
+      growUninit(dst, min((lop + copyLength) * 2 + 10, maxSize + 16), lop) # At least 16
       outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
       outLen = dst.len
 
