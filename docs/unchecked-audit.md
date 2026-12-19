@@ -46,7 +46,7 @@ This document only records the audit. It changes no source file.
   site.
 - A "location" is one audit entry. Adjacent lines that share one guard and one
   invariant are one entry; every line covered by the entry is quoted below.
-- Total locations in `src/qippy/`: **129** — **122 PROVEN**, **7 UNPROVEN**.
+- Total locations in `src/qippy/`: **130** — **123 PROVEN**, **7 UNPROVEN**.
 - Appendix `src/qippy.nim` (outside `src/qippy/`): **3** locations, **3 PROVEN**.
 
 ### 1.4 `{.push checks: off.}` / `{.pop.}` regions
@@ -1167,24 +1167,27 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   needs an overflow guard; add a test that passes a negative `maxSize`.
 - **Status**: UNPROVEN
 
-#### I-13 — `inflate.nim:315-322`
+#### I-13 — `inflate.nim:323-330`
 ```nim
   template putLiteral(v: uint8) =
     if lop >= maxSize: failOutputLimit(maxSize)
     if lop >= outLen:
-      dst.setLen(min(max(lop * 2, 2), maxSize + 16))
+      growUninit(dst, min(max(lop * 2, 2), maxSize + 16), lop)
       outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
       outLen = dst.len
     outp[lop] = v
     inc lop
 ```
 - **What / index**: Writes `outp[lop]`; re-takes `dst[0].addr` after
-  `setLen`.
-- **Invariant**: After line 316, `lop < maxSize`; if `lop >= outLen`,
-  line 318 sets length to `min(max(lop * 2, 2), maxSize + 16)`, which is
+  `growUninit`.
+- **Invariant**: After line 324, `lop < maxSize`; if `lop >= outLen`,
+  line 326 grows `dst` to `min(max(lop * 2, 2), maxSize + 16)`, which is
   `> lop` because both candidates exceed `lop` (`max(lop*2,2) >= lop+1` for
-  `lop >= 0`; `maxSize + 16 > lop`). Thus `outLen > lop`, `dst[0]` exists,
-  and `outp[lop]` is valid. `lop >= 0` because `op` starts 0 and only grows.
+  `lop >= 0`; `maxSize + 16 > lop`). Before this growth `lop == outLen`:
+  every write grows before crossing `outLen`, and `lop` advances by one.
+  Thus `growUninit` copies `lop` bytes from a buffer of at least `lop` bytes
+  (I-28). After the growth `outLen > lop`, `dst[0]` exists, and `outp[lop]`
+  is valid. `lop >= 0` because `op` starts 0 and only grows.
 - **Status**: PROVEN
 
 #### I-14 — `inflate.nim:285-293`
@@ -1284,23 +1287,27 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   distance loads and slow path are I-24 and I-26.
 - **Status**: PROVEN
 
-#### I-19 — `inflate.nim:529-534`
+#### I-19 — `inflate.nim:547-552`
 ```nim
     if lop + copyLength > maxSize: failOutputLimit(maxSize)
     # Min match is 3 so leave room to overwrite by 13
     if lop + copyLength + 13 > outLen:
-      dst.setLen(min((lop + copyLength) * 2 + 10, maxSize + 16)) # At least 16
+      growUninit(dst, min((lop + copyLength) * 2 + 10, maxSize + 16), lop) # At least 16
       outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
       outLen = dst.len
 ```
 - **What / index**: Grows `dst` and re-takes `dst[0].addr` before the copy.
-- **Invariant**: Line 529 ensures `lop + copyLength <= maxSize`. If the
+- **Invariant**: Line 547 ensures `lop + copyLength <= maxSize`. If the
   current `outLen` is too small, the new length is `min(2*L + 10,
   maxSize + 16)` where `L = lop + copyLength`. Since `L >= lop + 3` and
   `copyLength >= 3` (base length 3), `2*L + 10 >= L + 13`, and
   `maxSize + 16 >= L + 16 >= L + 13`; hence the new length is at least
-  `L + 13 > lop` and `dst[0]` exists. This `L + 13` slack is the invariant
-  used by I-20 and I-21.
+  `L + 13 > lop` and `dst[0]` exists. `lop <= outLen` before the growth: the
+  fast-loop guard (I-23) keeps `lop <= outLen - maxMatchLen - 13`, literals
+  grow in `putLiteral` before crossing `outLen` (I-13), and each match grows
+  before advancing `lop` past `outLen`. Thus `growUninit` copies `lop` bytes
+  from a buffer of at least `lop` bytes (I-28). This `L + 13` slack is the
+  invariant used by I-20 and I-21.
 - **Status**: PROVEN
 
 #### I-20 — `inflate.nim:536-538`
@@ -1586,6 +1593,30 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   loops the same doubling argument as I-21 bounds every write by `lop +
   copyLength + 13 <= outLen` and every read by the written/slack region;
   `copyFrom` starts `>= 0` and only increases.
+- **Status**: PROVEN
+
+#### I-28 — `inflate.nim:109-115`
+```nim
+proc growUninit(dst: var string, newLen, usedLen: int) =
+  ## Grows the output buffer without zeroing the new tail. The caller wrote
+  ## only the first usedLen bytes, and the decoder reads only written bytes.
+  let old = move dst
+  dst = newStringUninit(newLen)
+  if usedLen > 0:
+    copyMem(addr dst[0], addr old[0], usedLen)
+```
+- **What / index**: Takes `dst[0].addr` and `old[0].addr` and copies
+  `usedLen` bytes from the old buffer into the new buffer.
+- **Invariant**: Both call sites (I-13, I-19) pass `usedLen = lop`, a
+  `newLen` of at least 16 that exceeds `lop`, and `old` holds the previous
+  output buffer. `0 <= lop <= old.len` at those call sites (I-13, I-19):
+  the initial reserve is `>= 16`, every write grows before crossing the
+  current length, and the fast-loop guard keeps `lop` below `outLen`. The
+  `if usedLen > 0` guard makes both `[0]` indexes valid (`newLen >= 16`,
+  `old.len >= usedLen >= 1`), and limits the copy to bytes already produced.
+  The decoder reads only produced bytes, so the uninitialized tail of the
+  new buffer is never read before a write; the final `dst.setLen(op)` sets
+  the visible output length.
 - **Status**: PROVEN
 
 ### 2.10 `src/qippy/lz77.nim`
