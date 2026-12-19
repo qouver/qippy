@@ -1,0 +1,172 @@
+name: x86-64 benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: "decompression benchmark (x86-64)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMMIT_SHA: ${{ github.sha }}
+      RESULTS_DIR: ${{ runner.temp }}/bench-results
+      BENCH_BIN: ${{ runner.temp }}/bench_decompress
+      REPS: '5'
+      RUN_COUNT: '5'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Nim toolchain
+        id: cache-nim
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nim_runtime
+          key: nim-2.4.2-ubuntu-24.04-x64-v1
+
+      - name: Install Nim
+        if: steps.cache-nim.outputs.cache-hit != 'true'
+        uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3 # v2.5.2
+        with:
+          nim-version: '2.4.2'
+          repo-token: ${{ github.token }}
+
+      - name: Add Nim to PATH
+        run: echo "$GITHUB_WORKSPACE/.nim_runtime/bin" >> "$GITHUB_PATH"
+
+      - name: "Collect environment: CPU, flags, versions, commit"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULTS_DIR"
+          os_name=$(. /etc/os-release; printf '%s' "${PRETTY_NAME:-unknown}")
+          cpu_model=$(awk -F': ' '/^model name/ {print $2; exit}' /proc/cpuinfo)
+          flags=$(awk -F': ' '/^flags/ {print $2; exit}' /proc/cpuinfo)
+          zlib_pkg=$(dpkg-query -W -f='${Version}\n' zlib1g 2>/dev/null || true)
+          zlib_dev_pkg=$(dpkg-query -W -f='${Version}\n' zlib1g-dev 2>/dev/null || true)
+          {
+            echo "commit: $COMMIT_SHA"
+            echo "os: $os_name"
+            echo "kernel: $(uname -srmo)"
+            echo "cpu count: $(nproc)"
+            echo "cpu model: $cpu_model"
+            for pair in "SSSE3:ssse3" "SSE4.1:sse4_1" "PCLMULQDQ:pclmulqdq" "AVX2:avx2"; do
+              name=${pair%%:*}
+              flag=${pair##*:}
+              if printf '%s\n' "$flags" | grep -qw -- "$flag"; then
+                echo "$name: yes"
+              else
+                echo "$name: no"
+              fi
+            done
+            echo "zlib: ${zlib_pkg:-unknown}"
+            echo "zlib-dev: ${zlib_dev_pkg:-unknown}"
+            echo "gcc: $(gcc --version | head -n 1)"
+            echo "nim: $(nim --version | head -n 1)"
+          } > "$RESULTS_DIR/environment.txt"
+          cat "$RESULTS_DIR/environment.txt"
+
+      - name: Build the decompression benchmark
+        run: |
+          set -euo pipefail
+          nim c -d:release --hints:off -o:"$BENCH_BIN" tests/bench_decompress.nim
+
+      - name: Run benchmark (five pinned processes)
+        run: |
+          set -euo pipefail
+          ncpu=$(nproc)
+          for run in $(seq 1 "$RUN_COUNT"); do
+            cpu=$(( (run - 1) % ncpu ))
+            echo "run $run pinned to cpu $cpu"
+            taskset -c "$cpu" "$BENCH_BIN" both "$REPS" > "$RESULTS_DIR/run-$run.txt"
+          done
+
+      - name: "Summarize: speed ratio median, min, max"
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import statistics
+
+          results_dir = os.environ["RESULTS_DIR"]
+          run_count = int(os.environ["RUN_COUNT"])
+          reps = os.environ["REPS"]
+          commit = os.environ["COMMIT_SHA"]
+
+          order = None
+          runs = []
+          for i in range(1, run_count + 1):
+              path = os.path.join(results_dir, f"run-{i}.txt")
+              rows = {}
+              with open(path, encoding="utf-8") as file:
+                  for line in file:
+                      parts = line.split()
+                      if len(parts) != 6 or parts[0] == "dataset":
+                          continue
+                      name = parts[0]
+                      qippy_mbs = float(parts[3])
+                      zlib_mbs = float(parts[4])
+                      if qippy_mbs <= 0 or zlib_mbs <= 0:
+                          continue
+                      rows[name] = (qippy_mbs, zlib_mbs)
+              if not rows:
+                  raise SystemExit(f"no benchmark rows in {path}")
+              if order is None:
+                  order = list(rows.keys())
+              elif list(rows.keys()) != order:
+                  raise SystemExit(f"datasets differ in {path}")
+              runs.append(rows)
+
+          summary_path = os.path.join(results_dir, "summary.md")
+          lines = [
+              "# qippy x86-64 decompression benchmark",
+              "",
+              "This is a single manual run for a report, not a merge gate.",
+              "",
+              f"- commit: {commit}",
+              f"- processes: {run_count}",
+              f"- timed reps per engine per process: {reps}",
+              "- engine mode: both (qippy and zlib measured in one process per dataset)",
+              "- speed ratio: qippy MB/s divided by zlib MB/s from the same process",
+              "- the harness ratio column is the compression ratio and is not used here",
+              "",
+              "| dataset | qippy MB/s (median) | zlib MB/s (median) | speed ratio median | min | max |",
+              "| --- | ---: | ---: | ---: | ---: | ---: |",
+          ]
+          below = []
+          for name in order:
+              qippy_values = [run[name][0] for run in runs]
+              zlib_values = [run[name][1] for run in runs]
+              ratios = [q / z for q, z in zip(qippy_values, zlib_values)]
+              median_ratio = statistics.median(ratios)
+              if median_ratio < 1.0:
+                  below.append(f"{name} ({median_ratio:.3f})")
+              lines.append(
+                  f"| {name} | {statistics.median(qippy_values):.1f} | "
+                  f"{statistics.median(zlib_values):.1f} | {median_ratio:.3f} | "
+                  f"{min(ratios):.3f} | {max(ratios):.3f} |"
+              )
+          lines.append("")
+          if below:
+              lines.append("Median speed ratio below 1.0 on: " + ", ".join(below))
+          else:
+              lines.append("Median speed ratio is at least 1.0 on every dataset.")
+          lines.append("")
+          text = "\n".join(lines)
+          with open(summary_path, "w", encoding="utf-8") as file:
+              file.write(text)
+          print(text)
+          if below:
+              print("::warning::Median qippy/zlib speed ratio below 1.0 on: " + ", ".join(below))
+          PY
+
+      - name: Upload benchmark artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-x86-results
+          path: ${{ runner.temp }}/bench-results
+          if-no-files-found: error
