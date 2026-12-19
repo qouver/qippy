@@ -13,8 +13,6 @@ jobs:
     timeout-minutes: 15
     env:
       COMMIT_SHA: ${{ github.sha }}
-      RESULTS_DIR: ${{ runner.temp }}/bench-results
-      BENCH_BIN: ${{ runner.temp }}/bench_decompress
       REPS: '5'
       RUN_COUNT: '5'
     steps:
@@ -40,6 +38,8 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/.nim_runtime/bin" >> "$GITHUB_PATH"
 
       - name: "Collect environment: CPU, flags, versions, commit"
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/bench-results
         run: |
           set -euo pipefail
           mkdir -p "$RESULTS_DIR"
@@ -57,7 +57,7 @@ jobs:
             for pair in "SSSE3:ssse3" "SSE4.1:sse4_1" "PCLMULQDQ:pclmulqdq" "AVX2:avx2"; do
               name=${pair%%:*}
               flag=${pair##*:}
-              if printf '%s\n' "$flags" | grep -qw -- "$flag"; then
+              if grep -qw -- "$flag" <<< "$flags"; then
                 echo "$name: yes"
               else
                 echo "$name: no"
@@ -71,11 +71,16 @@ jobs:
           cat "$RESULTS_DIR/environment.txt"
 
       - name: Build the decompression benchmark
+        env:
+          BENCH_BIN: ${{ runner.temp }}/bench_decompress
         run: |
           set -euo pipefail
           nim c -d:release --hints:off -o:"$BENCH_BIN" tests/bench_decompress.nim
 
       - name: Run benchmark (five pinned processes)
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/bench-results
+          BENCH_BIN: ${{ runner.temp }}/bench_decompress
         run: |
           set -euo pipefail
           ncpu=$(nproc)
@@ -86,6 +91,8 @@ jobs:
           done
 
       - name: "Summarize: speed ratio median, min, max"
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/bench-results
         run: |
           set -euo pipefail
           python3 - <<'PY'
