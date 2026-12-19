@@ -1,4 +1,4 @@
-version       = "0.2.2"
+version       = "0.2.3"
 author        = "Ryan Oldenburg, Fredianto"
 description   = "Pure Nim implementation of deflate, zlib, gzip and zip."
 license       = "MIT"
