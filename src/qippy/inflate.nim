@@ -106,6 +106,14 @@ proc failOutputLimit(maxSize: int) {.noreturn, raises: [QippyError].} =
   raise newException(QippyError,
     "Decompressed data exceeds the size limit of " & $maxSize & " bytes")
 
+proc growUninit(dst: var string, newLen, usedLen: int) =
+  ## Grows the output buffer without zeroing the new tail. The caller wrote
+  ## only the first usedLen bytes, and the decoder reads only written bytes.
+  let old = move dst
+  dst = newStringUninit(newLen)
+  if usedLen > 0:
+    copyMem(addr dst[0], addr old[0], usedLen)
+
 type BlockTables = object
   ## Per-block decode tables. They live in the caller's frame so the symbol
   ## loop holds no large stack arrays: gcc's AddressSanitizer re-unpoisons
@@ -113,6 +121,9 @@ type BlockTables = object
   ## label per branch of the loop.
   literalsHuffman, distancesHuffman: Huffman
   litTab, distTab: array[1 shl fastBits, uint32]
+  # Total bit counts as bytes. The fast loop loads these beside the entries so
+  # the bit buffer shift does not wait for a field extraction.
+  litTotal, distTotal: array[1 shl fastBits, uint8]
 
 proc decodeSymbols(
   dst: var string,
@@ -134,6 +145,8 @@ proc inflateBlock(
   template distancesHuffman: untyped = t.distancesHuffman
   template litTab: untyped = t.litTab
   template distTab: untyped = t.distTab
+  template litTotal: untyped = t.litTotal
+  template distTotal: untyped = t.distTotal
   if fixedCodes:
     literalsHuffman = initHuffman(fixedLitLenCodeLengths)
     distancesHuffman = initHuffman(fixedDistanceCodeLengths)
@@ -198,9 +211,11 @@ proc inflateBlock(
 
   # Combined lookup tables, indexed by the next fastBits input bits. One lookup
   # decodes a literal, end of block or length; a second decodes a distance.
-  # Literal/length entry: bits 0..4 code length, 5..9 extra bits,
-  # 10..11 kind (1 literal, 2 length, 3 end of block), 16..31 literal or base.
-  # Distance entry: bits 0..4 code length, 5..9 extra bits, 16..31 base.
+  # Literal/length entry: bits 0..4 total bits, 5..8 code length bits,
+  # 9..12 extra bits count, 16..24 literal or base, 30 end of block,
+  # 31 length. Distance entry: bits 0..4 total bits, 5..8 code length bits,
+  # 9..12 extra bits count, 16..30 base. litTotal and distTotal mirror the
+  # total bit counts as bytes for the fast loop.
   # A zero entry means the code is longer than fastBits: take the slow path.
   for k in 0 ..< (1 shl fastBits):
     let e = literalsHuffman.fast[k]
@@ -209,19 +224,31 @@ proc inflateBlock(
         sym = int(e and fastMask)
         codeLen = uint32(e shr fastBits)
       if sym < 256:
-        litTab[k] = (uint32(sym) shl 16) or (1'u32 shl 10) or codeLen
+        litTab[k] = (uint32(sym) shl 16) or (codeLen shl 5) or codeLen
+        litTotal[k] = uint8(codeLen)
       elif sym == 256:
-        litTab[k] = (3'u32 shl 10) or codeLen
+        litTab[k] = (1'u32 shl 30) or (codeLen shl 5) or codeLen
+        litTotal[k] = uint8(codeLen)
       elif sym - 257 < baseLengths.len:
-        let lengthIdx = sym - 257
-        litTab[k] = (uint32(baseLengths[lengthIdx]) shl 16) or (2'u32 shl 10) or
-          (uint32(baseLengthsExtraBits[lengthIdx]) shl 5) or codeLen
+        let
+          lengthIdx = sym - 257
+          extra = uint32(baseLengthsExtraBits[lengthIdx])
+          total = codeLen + extra
+        litTab[k] = (1'u32 shl 31) or
+          (uint32(baseLengths[lengthIdx]) shl 16) or
+          (extra shl 9) or (codeLen shl 5) or total
+        litTotal[k] = uint8(total)
     let d = distancesHuffman.fast[k]
     if d != 0:
       let sym = int(d and fastMask)
       if sym < baseDistances.len:
+        let
+          codeLen = uint32(d shr fastBits)
+          extra = uint32(baseDistanceExtraBits[sym])
+          total = codeLen + extra
         distTab[k] = (uint32(baseDistances[sym]) shl 16) or
-          (uint32(baseDistanceExtraBits[sym]) shl 5) or uint32(d shr fastBits)
+          (extra shl 9) or (codeLen shl 5) or total
+        distTotal[k] = uint8(total)
 
   decodeSymbols(dst, b, op, maxSize, t)
 
@@ -236,6 +263,8 @@ proc decodeSymbols(
   template distancesHuffman: untyped = t.distancesHuffman
   template litTab: untyped = t.litTab
   template distTab: untyped = t.distTab
+  template litTotal: untyped = t.litTotal
+  template distTotal: untyped = t.distTotal
   # The loop keeps the bit state in locals. sync writes it back to b for the
   # checked reader paths; load reads it again afterwards.
   var
@@ -294,11 +323,153 @@ proc decodeSymbols(
   template putLiteral(v: uint8) =
     if lop >= maxSize: failOutputLimit(maxSize)
     if lop >= outLen:
-      dst.setLen(min(max(lop * 2, 2), maxSize + 16))
+      growUninit(dst, min(max(lop * 2, 2), maxSize + 16), lop)
       outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
       outLen = dst.len
     outp[lop] = v
     inc lop
+
+  # Fast loop: one guard per iteration proves enough input and output space.
+  # The guard keeps pos + 8 <= srcLen for read64 and keeps lop below outLen and
+  # maxSize with room for the largest match plus the 13-byte copy slack. Each
+  # symbol consumes at most 48 bits, so nb stays >= 0 and no end-of-buffer
+  # check is needed.
+  let fastLopLimit = min(outLen - maxMatchLen - 13, maxSize - maxMatchLen)
+  # A negative count means an earlier read passed the input end. Leave that to
+  # the checked tail below.
+  if nb >= 0:
+    while pos + 8 <= srcLen and lop <= fastLopLimit:
+      # Load the literal/length entry before the refill so the table load
+      # does not wait for the refill shift and OR. fastMask is 511 and
+      # litTab, litTotal have 512 entries.
+      let eIdx = bb and fastMask
+      var
+        eTotal = int(litTotal[eIdx])
+        e = litTab[eIdx]
+      if nb < 48:
+        let oldNb = nb
+        # The guard gives pos + 8 <= srcLen, so read64 stays in srcp.
+        # pos >= 0 because b.pos starts at a valid offset and only grows.
+        bb = bb or (read64(srcp, pos) shl nb)
+        pos += (63 - nb) shr 3
+        nb = nb or 56
+        # Refill writes bits from position oldNb up. When oldNb < 9 it
+        # changes the low fastBits bits, so reload the entry.
+        if oldNb < 9:
+          # fastMask is 511 and litTab, litTotal have 512 entries.
+          let eIdx = bb and fastMask
+          eTotal = int(litTotal[eIdx])
+          e = litTab[eIdx]
+      # nb >= 48 here. A slow length code plus extra bits uses at most 20
+      # bits, and a slow distance code plus extra bits uses at most 28 bits.
+      # 20 + 28 = 48, so nb stays >= 0 and no end-of-buffer check is needed.
+
+      var copyLength, distance: int
+      if cast[int32](e) < 0:
+        # Length entry. total is code length plus extra bits.
+        let
+          total = eTotal
+          codeLen = int((e shr 5) and 15)
+          extra = int((e shr 9) and 15)
+          saved = bb shr codeLen
+        bb = bb shr total
+        nb -= total
+        copyLength = int((e shr 16) and 0x1ff) +
+          int(saved and ((1'u64 shl extra) - 1))
+      elif e == 0:
+        # Slow path: code longer than fastBits or invalid length symbol.
+        let symbol = decode(literalsHuffman)
+        if symbol <= 255:
+          # The guard gives lop + maxMatchLen + 13 <= outLen, so outp[lop]
+          # is in bounds.
+          outp[lop] = uint8(symbol)
+          inc lop
+          continue
+        if symbol == 256:
+          sync()
+          op = lop
+          return
+        let lengthIdx = int(symbol) - 257
+        if lengthIdx >= baseLengths.len:
+          failUncompress()
+        # lengthIdx is 0..28. baseLengths and baseLengthsExtraBits have 29
+        # entries.
+        copyLength = int(baseLengths[lengthIdx]) +
+          takeBits(int(baseLengthsExtraBits[lengthIdx]))
+      elif (e and 0x40000000'u32) != 0:
+        let total = eTotal
+        bb = bb shr total
+        nb -= total
+        sync()
+        op = lop
+        return
+      else:
+        let total = eTotal
+        bb = bb shr total
+        nb -= total
+        # The guard gives lop + maxMatchLen + 13 <= outLen, so outp[lop] is
+        # in bounds.
+        outp[lop] = uint8((e shr 16) and 0xff)
+        inc lop
+        continue
+
+      # fastMask is 511 and distTab, distTotal have 512 entries.
+      let
+        dIdx = bb and fastMask
+        dTotal = int(distTotal[dIdx])
+        de = distTab[dIdx]
+      if de != 0:
+        let
+          total = dTotal
+          codeLen = int((de shr 5) and 15)
+          extra = int((de shr 9) and 15)
+          saved = bb shr codeLen
+        bb = bb shr total
+        nb -= total
+        distance = int((de shr 16) and 0x7fff) +
+          int(saved and ((1'u64 shl extra) - 1))
+      else:
+        # Slow path: code longer than fastBits or invalid distance symbol.
+        let distanceIdx = decode(distancesHuffman)
+        if distanceIdx >= baseDistances.len.uint16:
+          failUncompress()
+        # distanceIdx is 0..29. baseDistances and baseDistanceExtraBits
+        # have 30 entries.
+        distance = int(baseDistances[distanceIdx]) +
+          takeBits(int(baseDistanceExtraBits[distanceIdx]))
+      if distance > lop:
+        failUncompress()
+
+      # The guard gives lop + copyLength + 13 <= outLen and lop + copyLength
+      # <= maxSize because copyLength <= maxMatchLen. distance <= lop is
+      # checked above, and baseDistances gives distance >= 1.
+      if copyLength <= 16 and distance >= 8:
+        copy64(outp, outp, lop, lop - distance)
+        copy64(outp, outp, lop + 8, lop - distance + 8)
+      elif distance == 1 and copyLength > 16:
+        # distance == 1 and distance <= lop give lop >= 1. The last write
+        # overshoots at most 7 bytes, inside the 13-byte slack.
+        let pat = uint64(outp[lop - 1]) * 0x0101010101010101'u64
+        var i = 0
+        while i < copyLength:
+          write64(outp, lop + i, pat)
+          i += 8
+      else:
+        # The generic copy stays inside lop + copyLength + 13 <= outLen.
+        var
+          copyFrom = lop - distance
+          copyTo = lop
+          remaining = copyLength
+        while copyTo - copyFrom < 8:
+          copy64(outp, outp, copyTo, copyFrom)
+          remaining -= copyTo - copyFrom
+          copyTo += copyTo - copyFrom
+        while remaining > 0:
+          copy64(outp, outp, copyTo, copyFrom)
+          copyFrom += 8
+          copyTo += 8
+          remaining -= 8
+      lop += copyLength
 
   # Every consumption of bits is followed by a check for nb < 0, so a refill
   # never runs with a negative count. Negative means the input ended early.
@@ -308,28 +479,30 @@ proc decodeSymbols(
 
     var copyLength, distance: int
     let e = litTab[bb and fastMask]
-    if e != 0 and ((e shr 10) and 3) == 1:
-      let codeLen = int(e and 31)
-      bb = bb shr codeLen
-      nb -= codeLen
+    if e != 0 and (e and 0xc0000000'u32) == 0:
+      let total = int(e and 31)
+      bb = bb shr total
+      nb -= total
       if nb < 0: failEndOfBuffer()
-      putLiteral(uint8(e shr 16))
+      putLiteral(uint8((e shr 16) and 0xff))
       continue
-    elif e != 0 and ((e shr 10) and 3) == 3:
-      let codeLen = int(e and 31)
-      bb = bb shr codeLen
-      nb -= codeLen
+    elif e != 0 and (e and 0xc0000000'u32) == 0x40000000'u32:
+      let total = int(e and 31)
+      bb = bb shr total
+      nb -= total
       if nb < 0: failEndOfBuffer()
       break
     elif e != 0:
       let
-        codeLen = int(e and 31)
-        extra = int((e shr 5) and 31)
+        total = int(e and 31)
+        codeLen = int((e shr 5) and 15)
+        extra = int((e shr 9) and 15)
         saved = bb shr codeLen
-      bb = bb shr (codeLen + extra)
-      nb -= codeLen + extra
+      bb = bb shr total
+      nb -= total
       if nb < 0: failEndOfBuffer()
-      copyLength = int(e shr 16) + int(saved and ((1'u64 shl extra) - 1))
+      copyLength = int((e shr 16) and 0x1ff) +
+        int(saved and ((1'u64 shl extra) - 1))
     else:
       let symbol = decode(literalsHuffman)
       if nb < 0: failEndOfBuffer()
@@ -352,12 +525,14 @@ proc decodeSymbols(
     let de = distTab[bb and fastMask]
     if de != 0:
       let
-        codeLen = int(de and 31)
-        extra = int((de shr 5) and 31)
+        total = int(de and 31)
+        codeLen = int((de shr 5) and 15)
+        extra = int((de shr 9) and 15)
         saved = bb shr codeLen
-      bb = bb shr (codeLen + extra)
-      nb -= codeLen + extra
-      distance = int(de shr 16) + int(saved and ((1'u64 shl extra) - 1))
+      bb = bb shr total
+      nb -= total
+      distance = int((de shr 16) and 0x7fff) +
+        int(saved and ((1'u64 shl extra) - 1))
     else:
       let distanceIdx = decode(distancesHuffman)
       if nb < 0: failEndOfBuffer()
@@ -372,7 +547,7 @@ proc decodeSymbols(
     if lop + copyLength > maxSize: failOutputLimit(maxSize)
     # Min match is 3 so leave room to overwrite by 13
     if lop + copyLength + 13 > outLen:
-      dst.setLen(min((lop + copyLength) * 2 + 10, maxSize + 16)) # At least 16
+      growUninit(dst, min((lop + copyLength) * 2 + 10, maxSize + 16), lop) # At least 16
       outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
       outLen = dst.len
 
