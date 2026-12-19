@@ -46,7 +46,7 @@ This document only records the audit. It changes no source file.
   site.
 - A "location" is one audit entry. Adjacent lines that share one guard and one
   invariant are one entry; every line covered by the entry is quoted below.
-- Total locations in `src/qippy/`: **124** — **117 PROVEN**, **7 UNPROVEN**.
+- Total locations in `src/qippy/`: **129** — **122 PROVEN**, **7 UNPROVEN**.
 - Appendix `src/qippy.nim` (outside `src/qippy/`): **3** locations, **3 PROVEN**.
 
 ### 1.4 `{.push checks: off.}` / `{.pop.}` regions
@@ -58,7 +58,7 @@ All seven regions are `when defined(release): {.push checks: off.}` ... `{.pop.}
 | 1 | `src/qippy/bitstreams.nim` | 17-18 | 114-115 | `fillBitBuffer`, `readBits`, `readBytes`, `skipRemainingBitsInCurrentByte`, `incPos`, `addBits`, `addBytes` |
 | 2 | `src/qippy/crc.nim` | 26-27 | 79-80 | `crc32(pointer, len, uint32)`, `crc32(pointer, len)` |
 | 3 | `src/qippy/deflate.nim` | 8-9 | 471-472 | `huffmanCodes`, `encodeAllLiterals`, `addNoCompressionBlock`, `deflate` |
-| 4 | `src/qippy/inflate.nim` | 22-23 | 457-458 | `initHuffman`, `decodeSymbolSlow`, `decodeSymbol`, `inflateBlock`, `decodeSymbols`, `inflateNoCompression`, `inflate` |
+| 4 | `src/qippy/inflate.nim` | 22-23 | 625-626 | `initHuffman`, `decodeSymbolSlow`, `decodeSymbol`, `inflateBlock`, `decodeSymbols`, `inflateNoCompression`, `inflate` |
 | 5 | `src/qippy/internal.nim` | 201-202 | 342-343 | `read16`, `read32`, `read64`, `write64`, `copy64`, string `read16`/`read32`, `distanceCodeIndex`, `determineMatchLength`, `writeFile`, `cpuid` |
 | 6 | `src/qippy/lz77.nim` | 8-9 | 133-134 | `encodeLz77` |
 | 7 | `src/qippy/snappy.nim` | 10-11 | 166-167 | `encodeFragment`, `encodeSnappy` |
@@ -117,7 +117,7 @@ proc readBytes*(b: var BitStreamReader, dst: pointer, len: int) {.raises: [Qippy
   b.bitBuffer = 0
 ```
 - **What / index**: Copies `len` bytes from `b.src` at `b.pos - offset` into
-  `dst`. `dst` is `dst[op].addr` from `inflateNoCompression` (`inflate.nim:417`).
+  `dst`. `dst` is `dst[op].addr` from `inflateNoCompression` (`inflate.nim:582`).
 - **Invariant**: Guard line 58 checks `b.pos - offset + len <= b.len`. Lower
   bound: bit accounting gives `bitsBuffered = 8 * (pos - initialPos) -
   consumedBits`; `offset = bitsBuffered div 8`; when `bitsBuffered >= 0`,
@@ -125,7 +125,7 @@ proc readBytes*(b: var BitStreamReader, dst: pointer, len: int) {.raises: [Qippy
   `bitsBuffered < 0`, `offset <= 0`, so `pos - offset >= pos >= 0`. `len` is
   `0..65535` from `inflateNoCompression`; destination is valid because
   `inflateNoCompression` calls `dst.setLen(op + len)` before the call
-  (`inflate.nim:415-417`).
+  (`inflate.nim:580-582`).
 - **Status**: PROVEN
 
 #### BS-04 — `bitstreams.nim:85-92`
@@ -708,7 +708,7 @@ proc read64*(src: ptr UncheckedArray[uint8], ip: int): uint64 {.inline, raises: 
 ```
 - **What / index**: Unsafe copy of 8 bytes from `src[ip]`.
 - **Invariant**: Caller contract `ip >= 0`, `ip + 8 <=` buffer length; call
-  sites: `inflate.nim:266` guarded by `pos + 8 <= srcLen` (I-14),
+  sites: `inflate.nim:287, 337` guarded by `pos + 8 <= srcLen` (I-14, I-23),
   `internal.nim:260` guarded by `s2 <= limit - 8` (IN-09), `snappy.nim:122`
   guarded by `ip < ipLimit` (S-06), `lz77.nim`/`snappy.nim` through
   `determineMatchLength`, `ziparchives.nim:224,356,362,368` (Z-07, Z-08,
@@ -724,7 +724,8 @@ proc write64*(dst: ptr UncheckedArray[uint8], op: int, v: uint64) {.inline, rais
 - **Invariant**: Caller contract `op >= 0` and `op + 8 <=` destination size.
   In-repo write sites: `bitstreams.nim:92` guarded by `b.pos + 8 <= dst.len`
   (BS-04); `inflate.nim` through `copy64` guarded by slack invariant (I-20,
-  I-21). `v` is a local `uint64` (8 bytes).
+  I-21, I-27), plus direct splat writes at `inflate.nim:437, 545` guarded by
+  I-27 and I-21. `v` is a local `uint64` (8 bytes).
 - **Status**: PROVEN
 
 #### IN-05 — `internal.nim:216-217`
@@ -734,8 +735,8 @@ proc copy64*(dst, src: ptr UncheckedArray[uint8], op, ip: int) {.inline, raises:
 ```
 - **What / index**: Reads 8 bytes at `src[ip]` and writes them at `dst[op]`.
 - **Invariant**: Caller contract `ip >= 0`, `ip + 8 <=` source size,
-  `op >= 0`, `op + 8 <=` destination size; call sites in `inflate.nim:380,
-  381, 388, 392` are covered by I-20 and I-21.
+  `op >= 0`, `op + 8 <=` destination size; call sites in `inflate.nim:429, 430,
+  446, 450, 537, 538, 553, 557` are covered by I-20, I-21 and I-27.
 - **Status**: PROVEN
 
 #### IN-06 — `internal.nim:219-220`
@@ -886,8 +887,8 @@ proc initHuffman(codeLengths: openArray[uint8]): Huffman =
 - **Invariant**: `histogram` has indices `0..16`. All callers pass values
   `<= 15`: fixed literal/length lengths are 7-9 (`internal.nim:153-164`),
   fixed distance lengths are 5 (`internal.nim:169-173`), `clcls` values come
-  from `readBits(3)` (`inflate.nim:154`, 0..7), and `unpacked` values come
-  from symbols `0..15` (line 171; symbol 16 copies an earlier unpacked value;
+  from `readBits(3)` (`inflate.nim:159`, 0..7), and `unpacked` values come
+  from symbols `0..15` (line 175; symbol 16 copies an earlier unpacked value;
   17/18 only advance `i`). `i` loop is `1..15`.
 - **Status**: PROVEN
 
@@ -1023,7 +1024,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   entries, so the masked index is `0..511`.
 - **Status**: PROVEN
 
-#### I-08 — `inflate.nim:152-154`
+#### I-08 — `inflate.nim:157-159`
 ```nim
     var clcls: array[19, uint8]
     for i in 0 ..< hclen:
@@ -1031,12 +1032,12 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 ```
 - **What / index**: `clclOrder[i]` and `clcls[...]`.
 - **Invariant**: `hclen = b.readBits(4).int + 4` lies in `4..19`
-  (`inflate.nim:144`); `clclOrder` has 19 entries (`internal.nim:110-112`);
+  (`inflate.nim:149`); `clclOrder` has 19 entries (`internal.nim:110-112`);
   `clcls` has 19 entries; `clclOrder` values are `0..18` (a permutation of
   `0..18`). Both indexes are `< 19`.
 - **Status**: PROVEN
 
-#### I-09 — `inflate.nim:161-194`
+#### I-09 — `inflate.nim:166-199`
 ```nim
     var
       unpacked: array[320, uint8]
@@ -1075,17 +1076,17 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 ```
 - **What / index**: Writes/reads `unpacked[i]` and `unpacked[i - 1]`.
 - **Invariant**: `hlit` is `257..286` (checked `<= maxLitLenCodes` at line
-  146), `hdist` is `1..30` (checked at line 149), so `hlit + hdist <= 316 <
-  320 = unpacked.len`. At loop entry `i <= hlit + hdist` (line 193 fails if
+  151), `hdist` is `1..30` (checked at line 154), so `hlit + hdist <= 316 <
+  320 = unpacked.len`. At loop entry `i <= hlit + hdist` (line 198 fails if
   `i > total`), and `i != total` implies `i < total <= 316 < 320`, so
-  `unpacked[i]` is valid. Symbol 16 requires `i != 0` (line 174), so
-  `unpacked[i - 1]` is `>= 0`; line 179 checks `i + repeatCount <= 320`
+  `unpacked[i]` is valid. Symbol 16 requires `i != 0` (line 179), so
+  `unpacked[i - 1]` is `>= 0`; line 184 checks `i + repeatCount <= 320`
   before the write loop, and each write advances `i`, so writes stay
-  `0..319`. Symbols 17/18 only advance `i`; line 193 then rejects
+  `0..319`. Symbols 17/18 only advance `i`; line 198 then rejects
   `i > total` before the next read. `i` is never negative.
 - **Status**: PROVEN
 
-#### I-10 — `inflate.nim:196-197`
+#### I-10 — `inflate.nim:201-202`
 ```nim
     literalsHuffman = initHuffman(unpacked.toOpenArray(0, hlit - 1))
     distancesHuffman = initHuffman(unpacked.toOpenArray(hlit, hlit + hdist - 1))
@@ -1096,7 +1097,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   `hlit + hdist` values before these slices.
 - **Status**: PROVEN
 
-#### I-11 — `inflate.nim:205-224`
+#### I-11 — `inflate.nim:212-243`
 ```nim
   for k in 0 ..< (1 shl fastBits):
     let e = literalsHuffman.fast[k]
@@ -1105,32 +1106,48 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
         sym = int(e and fastMask)
         codeLen = uint32(e shr fastBits)
       if sym < 256:
-        litTab[k] = (uint32(sym) shl 16) or (1'u32 shl 10) or codeLen
+        litTab[k] = (uint32(sym) shl 16) or (codeLen shl 5) or codeLen
+        litTotal[k] = uint8(codeLen)
       elif sym == 256:
-        litTab[k] = (3'u32 shl 10) or codeLen
+        litTab[k] = (1'u32 shl 30) or (codeLen shl 5) or codeLen
+        litTotal[k] = uint8(codeLen)
       elif sym - 257 < baseLengths.len:
-        let lengthIdx = sym - 257
-        litTab[k] = (uint32(baseLengths[lengthIdx]) shl 16) or (2'u32 shl 10) or
-          (uint32(baseLengthsExtraBits[lengthIdx]) shl 5) or codeLen
+        let
+          lengthIdx = sym - 257
+          extra = uint32(baseLengthsExtraBits[lengthIdx])
+          total = codeLen + extra
+        litTab[k] = (1'u32 shl 31) or
+          (uint32(baseLengths[lengthIdx]) shl 16) or
+          (extra shl 9) or (codeLen shl 5) or total
+        litTotal[k] = uint8(total)
     let d = distancesHuffman.fast[k]
     if d != 0:
       let sym = int(d and fastMask)
       if sym < baseDistances.len:
+        let
+          codeLen = uint32(d shr fastBits)
+          extra = uint32(baseDistanceExtraBits[sym])
+          total = codeLen + extra
         distTab[k] = (uint32(baseDistances[sym]) shl 16) or
-          (uint32(baseDistanceExtraBits[sym]) shl 5) or uint32(d shr fastBits)
+          (extra shl 9) or (codeLen shl 5) or total
+        distTotal[k] = uint8(total)
 ```
-- **What / index**: `fast[k]`, `litTab[k]`, `distTab[k]` for `k in 0..511`;
-  `baseLengths[lengthIdx]`, `baseLengthsExtraBits[lengthIdx]`,
-  `baseDistances[sym]`, `baseDistanceExtraBits[sym]`.
-- **Invariant**: `k < 1 shl fastBits = 512`; `fast`, `litTab`, `distTab` all
-  have 512 entries. `sym` is masked to `0..511`; literal/length branches
-  handle `< 257` and `sym - 257 < baseLengths.len` (29), so `lengthIdx` is
-  `0..28`; `baseLengths` and `baseLengthsExtraBits` each have 29 entries
-  (`internal.nim:27-45`). Distance branch checks `sym < 30`; `baseDistances`
-  and `baseDistanceExtraBits` have 30 entries (`internal.nim:76-108`).
+- **What / index**: `fast[k]`, `litTab[k]`, `litTotal[k]`, `distTab[k]`,
+  `distTotal[k]` for `k in 0..511`; `baseLengths[lengthIdx]`,
+  `baseLengthsExtraBits[lengthIdx]`, `baseDistances[sym]`,
+  `baseDistanceExtraBits[sym]`.
+- **Invariant**: `k < 1 shl fastBits = 512`; `fast`, `litTab`, `distTab`,
+  `litTotal`, `distTotal` all have 512 entries. `sym` is masked to `0..511`;
+  literal/length branches handle `< 257` and `sym - 257 < baseLengths.len`
+  (29), so `lengthIdx` is `0..28`; `baseLengths` and `baseLengthsExtraBits`
+  each have 29 entries (`internal.nim:27-45`). Distance branch checks
+  `sym < 30`; `baseDistances` and `baseDistanceExtraBits` have 30 entries
+  (`internal.nim:76-108`). `codeLen` is `1..9` and extra bits are `0..5` for
+  lengths and `0..13` for distances, so `total = codeLen + extra` is `1..14`
+  or `1..22`, which fits in the 5 entry bits and in `uint8`.
 - **Status**: PROVEN
 
-#### I-12 — `inflate.nim:247` (with `436`)
+#### I-12 — `inflate.nim:268` (with `604`)
 ```nim
     outp = cast[ptr UncheckedArray[uint8]](dst[0].addr)
 ```
@@ -1140,18 +1157,17 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 - **What / index**: Takes `dst[0].addr` and casts it to a pointer before
   `decodeSymbols` runs.
 - **Invariant**: Requires `dst.len >= 1`. The initial length expression at
-  line 436 is `min(max(len * 4, 64), min(maxSize, 256 shl 20) + 16)`. This is
+  line 604 is `min(max(len * 4, 64), min(maxSize, 256 shl 20) + 16)`. This is
   `>= 1` when `maxSize >= 0`, but `uncompress`/`uncompressRaw`/`inflate`
   accept any `int` `maxSize` and never reject negative values. With
   `maxSize <= -16`, the second `min` argument is `<= 0` and `dst` can have
   length `0` (or `newStringUninit` receives a negative length). `dst[0]` then
-  faults. **UNPROVEN**: add a guard `if maxSize < 0: raise newException(...)`
-  at the public boundary (`uncompress`, `uncompressRaw`) or at the top of
-  `inflate`, and guard `len * 4` against int overflow; add a test that
-  passes a negative `maxSize`.
+  faults. **UNPROVEN**: a guard `if maxSize < 0: raise newException(...)` now
+  exists at `inflate` line 591 (added after this audit), but `len * 4` still
+  needs an overflow guard; add a test that passes a negative `maxSize`.
 - **Status**: UNPROVEN
 
-#### I-13 — `inflate.nim:294-301`
+#### I-13 — `inflate.nim:315-322`
 ```nim
   template putLiteral(v: uint8) =
     if lop >= maxSize: failOutputLimit(maxSize)
@@ -1164,14 +1180,14 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 ```
 - **What / index**: Writes `outp[lop]`; re-takes `dst[0].addr` after
   `setLen`.
-- **Invariant**: After line 295, `lop < maxSize`; if `lop >= outLen`,
-  line 297 sets length to `min(max(lop * 2, 2), maxSize + 16)`, which is
+- **Invariant**: After line 316, `lop < maxSize`; if `lop >= outLen`,
+  line 318 sets length to `min(max(lop * 2, 2), maxSize + 16)`, which is
   `> lop` because both candidates exceed `lop` (`max(lop*2,2) >= lop+1` for
   `lop >= 0`; `maxSize + 16 > lop`). Thus `outLen > lop`, `dst[0]` exists,
   and `outp[lop]` is valid. `lop >= 0` because `op` starts 0 and only grows.
 - **Status**: PROVEN
 
-#### I-14 — `inflate.nim:264-269`
+#### I-14 — `inflate.nim:285-293`
 ```nim
   template refill() =
     if pos + 8 <= srcLen:
@@ -1189,7 +1205,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   `b.fillBitBuffer`, audited in BS-01/BS-02.
 - **Status**: PROVEN
 
-#### I-15 — `inflate.nim:274-286`
+#### I-15 — `inflate.nim:295-307`
 ```nim
   template decode(h: Huffman): uint16 =
     var sym: uint16
@@ -1210,15 +1226,16 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   `decodeSymbolSlow` is audited in I-05/I-06.
 - **Status**: PROVEN
 
-#### I-16 — `inflate.nim:310`
+#### I-16 — `inflate.nim:463`
 ```nim
     let e = litTab[bb and fastMask]
 ```
 - **What / index**: `litTab[bb and fastMask]`.
 - **Invariant**: `fastMask = 511`, `litTab` has 512 entries; index `0..511`.
+  The fast loop table loads are I-24.
 - **Status**: PROVEN
 
-#### I-17 — `inflate.nim:341-348`
+#### I-17 — `inflate.nim:496-503`
 ```nim
       let lengthIdx = int(symbol) - 257
       if lengthIdx >= baseLengths.len:
@@ -1232,22 +1249,24 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 - **What / index**: `baseLengths[lengthIdx]` and
   `baseLengthsExtraBits[lengthIdx]`.
 - **Invariant**: `symbol > 256` here (`symbol <= 255` handled above,
-  `symbol == 256` breaks), so `lengthIdx >= 0`; line 342 rejects
+  `symbol == 256` breaks), so `lengthIdx >= 0`; line 497 rejects
   `lengthIdx >= 29`; both arrays have 29 entries (`internal.nim:27-45`).
   `takeBits` is a shift/mask, not memory.
 - **Status**: PROVEN
 
-#### I-18 — `inflate.nim:352-367`
+#### I-18 — `inflate.nim:507-524`
 ```nim
     let de = distTab[bb and fastMask]
     if de != 0:
       let
-        codeLen = int(de and 31)
-        extra = int((de shr 5) and 31)
+        total = int(de and 31)
+        codeLen = int((de shr 5) and 15)
+        extra = int((de shr 9) and 15)
         saved = bb shr codeLen
-      bb = bb shr (codeLen + extra)
-      nb -= codeLen + extra
-      distance = int(de shr 16) + int(saved and ((1'u64 shl extra) - 1))
+      bb = bb shr total
+      nb -= total
+      distance = int((de shr 16) and 0x7fff) +
+        int(saved and ((1'u64 shl extra) - 1))
     else:
       let distanceIdx = decode(distancesHuffman)
       if nb < 0: failEndOfBuffer()
@@ -1259,12 +1278,13 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 - **What / index**: `distTab[bb and fastMask]`, `baseDistances[distanceIdx]`,
   `baseDistanceExtraBits[distanceIdx]`.
 - **Invariant**: `distTab` has 512 entries; index masked by 511. Slow path:
-  `distanceIdx` is `uint16`; line 364 rejects `>= 30`; both arrays have 30
+  `distanceIdx` is `uint16`; line 521 rejects `>= 30`; both arrays have 30
   entries (`internal.nim:76-108`). Fast-path `de` was built only for
-  `sym < 30` in I-11.
+  `sym < 30` in I-11; its fields are decoded per I-11. The fast loop
+  distance loads and slow path are I-24 and I-26.
 - **Status**: PROVEN
 
-#### I-19 — `inflate.nim:372-377`
+#### I-19 — `inflate.nim:529-534`
 ```nim
     if lop + copyLength > maxSize: failOutputLimit(maxSize)
     # Min match is 3 so leave room to overwrite by 13
@@ -1274,7 +1294,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
       outLen = dst.len
 ```
 - **What / index**: Grows `dst` and re-takes `dst[0].addr` before the copy.
-- **Invariant**: Line 372 ensures `lop + copyLength <= maxSize`. If the
+- **Invariant**: Line 529 ensures `lop + copyLength <= maxSize`. If the
   current `outLen` is too small, the new length is `min(2*L + 10,
   maxSize + 16)` where `L = lop + copyLength`. Since `L >= lop + 3` and
   `copyLength >= 3` (base length 3), `2*L + 10 >= L + 13`, and
@@ -1283,7 +1303,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   used by I-20 and I-21.
 - **Status**: PROVEN
 
-#### I-20 — `inflate.nim:379-381`
+#### I-20 — `inflate.nim:536-538`
 ```nim
     if copyLength <= 16 and distance >= 8:
       copy64(outp, outp, lop, lop - distance)
@@ -1291,21 +1311,28 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 ```
 - **What / index**: Two 8-byte copies: write at `lop`/`lop + 8`, read at
   `lop - distance`/`lop - distance + 8`.
-- **Invariant**: Line 369 enforces `distance <= lop`, and base distances are
-  `>= 1`, so `0 <= lop - distance` and `lop - distance + 8 <= lop + 7` when
-  `distance >= 8` is not enough for upper source? With `distance >= 8`,
-  source 1 ends at `lop - distance + 7 <= lop - 1`, source 2 ends at
-  `lop - distance + 15 <= lop + 7`. Writes cover `lop..lop+15`. I-19
+- **Invariant**: Line 526 enforces `distance <= lop`, and base distances are
+  `>= 1`, so `0 <= lop - distance`. With `distance >= 8`, source 1 ends
+  at `lop - distance + 7 <= lop - 1`, source 2 ends at `lop - distance +
+  15 <= lop + 7`. Writes cover `lop..lop+15`. I-19
   guarantees `outLen >= lop + copyLength + 13`; because `copyLength >= 3`,
   `lop + 16 <= lop + copyLength + 13 <= outLen`, so both 8-byte reads/writes
   are within `outp[0..<outLen]`. Sources below `lop` are already produced;
   source 2 bytes at `lop..lop+7` were just written by the first copy (for
   `distance=8`, the second source starts at `lop`). Copy 1 reads only bytes
-  `< lop`.
+  `< lop`. The fast loop copy is I-27.
 - **Status**: PROVEN
 
-#### I-21 — `inflate.nim:382-395`
+#### I-21 — `inflate.nim:539-561`
 ```nim
+    # Short runs stay on the generic path: the splat measured about 4% slower on geo.protodata.
+    elif distance == 1 and copyLength > 16:
+      # The last write overshoots at most 7 bytes, inside the 13-byte slack.
+      let pat = uint64(outp[lop - 1]) * 0x0101010101010101'u64
+      var i = 0
+      while i < copyLength:
+        write64(outp, lop + i, pat)
+        i += 8
     else:
       var
         copyFrom = lop - distance
@@ -1321,9 +1348,15 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
         copyTo += 8
         remaining -= 8
 ```
-- **What / index**: `copy64` at `copyTo`/`copyFrom` in two loops.
-- **Invariant**: `distance` satisfies `1 <= distance <= lop` (line 369 and
-  base distances `>= 1`), so `copyFrom = lop - distance >= 0`. I-19 gives
+- **What / index**: `outp[lop - 1]` read and `write64(outp, lop + i, pat)`
+  in the distance-1 splat, and `copy64` at `copyTo`/`copyFrom` in two loops.
+- **Invariant**: `distance` satisfies `1 <= distance <= lop` (line 526 and
+  base distances `>= 1`), so `copyFrom = lop - distance >= 0`. In the splat
+  branch `distance == 1`, so `lop >= 1` and `outp[lop - 1]` belongs to the
+  produced output. The splat writes 8 bytes while `i < copyLength`, so the
+  last write ends at most at `lop + copyLength + 7` (with `i` a multiple of
+  8 below `copyLength`), inside the 13-byte slack of I-19. For the generic
+  loops, I-19 gives
   `outLen >= lop + copyLength + 13`. In the doubling loop, let `d =
   distance < 8` (otherwise it is entered only when `copyLength > 16`; the
   same bound still holds). The first loop runs `k = ceil(log2(8/d))`
@@ -1339,7 +1372,7 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
   earlier in the same match by the doubling loop or the first copy.
 - **Status**: PROVEN
 
-#### I-22 — `inflate.nim:409-418`
+#### I-22 — `inflate.nim:567-583`
 ```nim
   let
     len = b.readBits(16).int
@@ -1355,11 +1388,175 @@ proc decodeSymbol(b: var BitStreamReader, h: Huffman): uint16 {.inline.} =
 - **What / index**: `dst.setLen(op + len)` and
   `b.readBytes(dst[op].addr, len)`.
 - **Invariant**: `len` is `0..65535` from `readBits(16)`. The access runs
-  only when `len > 0`; line 415 ensures `op + len <= maxSize`. `op >= 0`
+  only when `len > 0`; line 580 ensures `op + len <= maxSize`. `op >= 0`
   (starts 0, increases by non-negative block lengths), so `dst.len = op +
   len > op` and `dst[op]` is valid; `readBytes` writes `len` bytes into
   `dst[op ..< op+len]`. Input bounds are checked inside `readBytes`
   (BS-03).
+- **Status**: PROVEN
+
+#### I-23 — `inflate.nim:324-342`
+```nim
+  let fastLopLimit = min(outLen - maxMatchLen - 13, maxSize - maxMatchLen)
+  if nb >= 0:
+    while pos + 8 <= srcLen and lop <= fastLopLimit:
+      if nb < 48:
+        bb = bb or (read64(srcp, pos) shl nb)
+        pos += (63 - nb) shr 3
+        nb = nb or 56
+      # nb >= 48 here. A slow length code plus extra bits uses at most 20
+      # bits, and a slow distance code plus extra bits uses at most 28 bits.
+      # 20 + 28 = 48, so nb stays >= 0 and no end-of-buffer check is needed.
+```
+- **What / index**: `read64(srcp, pos)` in the fast loop refill, selected by
+  the loop guard `pos + 8 <= srcLen and lop <= fastLopLimit`.
+- **Invariant**: The guard gives `pos + 8 <= srcLen`, so the 8-byte read ends
+  at `pos + 7 <= srcLen - 1`; `pos` is `b.pos` (0, 2, or a gzip offset from
+  the input contract) and only grows in the loop, so `pos >= 0` and `srcp`
+  has `srcLen` bytes (I-14). The guard also gives `lop <= min(outLen -
+  maxMatchLen - 13, maxSize - maxMatchLen)`, which is the output invariant
+  used by I-25 and I-27. At the loop body `nb` is `48..63` (not refilled)
+  or `nb or 56` in `56..63` after a refill; every symbol consumes at most
+  48 bits (slow length 15 + 5 extra = 20, slow distance 15 + 13 extra =
+  28), so `nb`
+  stays `>= 0` and the unchecked shifts stay in range. `pos += (63 - nb)
+  shr 3` is non-negative because `nb < 48 <= 63`.
+- **Status**: PROVEN
+
+#### I-24 — `inflate.nim:345-349, 398-402`
+```nim
+      # fastMask is 511 and litTab, litTotal have 512 entries.
+      let
+        eIdx = bb and fastMask
+        eTotal = int(litTotal[eIdx])
+        e = litTab[eIdx]
+...
+      # fastMask is 511 and distTab, distTotal have 512 entries.
+      let
+        dIdx = bb and fastMask
+        dTotal = int(distTotal[dIdx])
+        de = distTab[dIdx]
+```
+- **What / index**: `litTab[eIdx]`, `litTotal[eIdx]`, `distTab[dIdx]`,
+  `distTotal[dIdx]`.
+- **Invariant**: `fastMask = (1 shl fastBits) - 1 = 511`; all four tables
+  are declared `array[1 shl fastBits, ...]` = 512 entries (BlockTables, I-11
+  builds them), so both masked indices are `0..511`.
+- **Status**: PROVEN
+
+#### I-25 — `inflate.nim:361-369, 388-396`
+```nim
+      elif e == 0:
+        # Slow path: code longer than fastBits or invalid length symbol.
+        let symbol = decode(literalsHuffman)
+        if symbol <= 255:
+          # The guard gives lop + maxMatchLen + 13 <= outLen, so outp[lop]
+          # is in bounds.
+          outp[lop] = uint8(symbol)
+          inc lop
+          continue
+...
+      else:
+        let total = eTotal
+        bb = bb shr total
+        nb -= total
+        # The guard gives lop + maxMatchLen + 13 <= outLen, so outp[lop] is
+        # in bounds.
+        outp[lop] = uint8((e shr 16) and 0xff)
+        inc lop
+        continue
+```
+- **What / index**: `outp[lop]` writes for literals in the fast loop.
+- **Invariant**: The loop guard (I-23) gives `lop <= fastLopLimit <= outLen -
+  maxMatchLen - 13`, so `lop < outLen`; `outp` points to `dst[0]` with
+  `outLen = dst.len` bytes (I-12/I-13). The write stores one byte and
+  increments `lop`; the next iteration rechecks the guard before another
+  access. Slow literal decoding via `decode(literalsHuffman)` is I-15.
+- **Status**: PROVEN
+
+#### I-26 — `inflate.nim:374-380, 413-421`
+```nim
+        let lengthIdx = int(symbol) - 257
+        if lengthIdx >= baseLengths.len:
+          failUncompress()
+        # lengthIdx is 0..28. baseLengths and baseLengthsExtraBits have 29
+        # entries.
+        copyLength = int(baseLengths[lengthIdx]) +
+          takeBits(int(baseLengthsExtraBits[lengthIdx]))
+...
+        let distanceIdx = decode(distancesHuffman)
+        if distanceIdx >= baseDistances.len.uint16:
+          failUncompress()
+        # distanceIdx is 0..29. baseDistances and baseDistanceExtraBits
+        # have 30 entries.
+        distance = int(baseDistances[distanceIdx]) +
+          takeBits(int(baseDistanceExtraBits[distanceIdx]))
+```
+- **What / index**: `baseLengths[lengthIdx]`, `baseLengthsExtraBits[lengthIdx]`,
+  `baseDistances[distanceIdx]`, `baseDistanceExtraBits[distanceIdx]` in the
+  fast loop slow paths.
+- **Invariant**: In the length branch `symbol >= 257` (`<= 255` continued,
+  `== 256` returned), so `lengthIdx >= 0`; line 375 rejects `>= 29`, and both
+  length arrays have 29 entries (`internal.nim:27-45`). `distanceIdx` is
+  `uint16 >= 0`; line 416 rejects `>= 30`, and both distance arrays have 30
+  entries (`internal.nim:76-108`). Extra-bit counts are `0..5`/`0..13`;
+  together with I-23's `nb >= 48` headroom, `takeBits` consumes at most the
+  remaining 28 bits and keeps shifts in range (`nb` stays `>= 0`). Slow
+  Huffman decode via `decode` is I-15.
+- **Status**: PROVEN
+
+#### I-27 — `inflate.nim:422-454`
+```nim
+      if distance > lop:
+        failUncompress()
+
+      # The guard gives lop + copyLength + 13 <= outLen and lop + copyLength
+      # <= maxSize because copyLength <= maxMatchLen. distance <= lop is
+      # checked above, and baseDistances gives distance >= 1.
+      if copyLength <= 16 and distance >= 8:
+        copy64(outp, outp, lop, lop - distance)
+        copy64(outp, outp, lop + 8, lop - distance + 8)
+      elif distance == 1 and copyLength > 16:
+        # distance == 1 and distance <= lop give lop >= 1. The last write
+        # overshoots at most 7 bytes, inside the 13-byte slack.
+        let pat = uint64(outp[lop - 1]) * 0x0101010101010101'u64
+        var i = 0
+        while i < copyLength:
+          write64(outp, lop + i, pat)
+          i += 8
+      else:
+        # The generic copy stays inside lop + copyLength + 13 <= outLen.
+        var
+          copyFrom = lop - distance
+          copyTo = lop
+          remaining = copyLength
+        while copyTo - copyFrom < 8:
+          copy64(outp, outp, copyTo, copyFrom)
+          remaining -= copyTo - copyFrom
+          copyTo += copyTo - copyFrom
+        while remaining > 0:
+          copy64(outp, outp, copyTo, copyFrom)
+          copyFrom += 8
+          copyTo += 8
+          remaining -= 8
+```
+- **What / index**: `copy64` in the short-copy fast path and generic loops,
+  `outp[lop - 1]` read and `write64(outp, lop + i, pat)` in the splat.
+- **Invariant**: `copyLength` comes from base lengths plus extra bits, so
+  `3 <= copyLength <= maxMatchLen = 258` (I-11/I-26). The fast loop guard
+  (I-23) gives `lop + maxMatchLen + 13 <= outLen` and `lop + maxMatchLen <=
+  maxSize`, so `lop + copyLength + 13 <= outLen` and `lop + copyLength <=
+  maxSize`. Line 422 enforces `distance <= lop`; base distances give
+  `distance >= 1`, so `1 <= distance <= lop` and `copyFrom = lop - distance
+  >= 0`. The short path writes `lop..lop+15`; because `copyLength >= 3`,
+  `lop + 16 <= lop + copyLength + 13 <= outLen`; with `distance >= 8`, reads
+  end at `lop + 7 < outLen` and copy 1 reads below `lop` (produced output).
+  In the splat branch `distance == 1`, so `lop >= 1` and `outp[lop - 1]` is
+  produced; 8-byte writes with `i < copyLength` end at most at `lop +
+  copyLength + 7`, within the 13-byte slack and `outLen`. In the generic
+  loops the same doubling argument as I-21 bounds every write by `lop +
+  copyLength + 13 <= outLen` and every read by the written/slack region;
+  `copyFrom` starts `>= 0` and only increases.
 - **Status**: PROVEN
 
 ### 2.10 `src/qippy/lz77.nim`
@@ -2938,19 +3135,19 @@ proc findStartOfCentralDirectory(
 | `gzip.nim` | 3 | 3 | 0 |
 | `tarballs.nim` | 3 | 3 | 0 |
 | `internal.nim` | 11 | 11 | 0 |
-| `inflate.nim` | 22 | 21 | 1 |
+| `inflate.nim` | 27 | 26 | 1 |
 | `lz77.nim` | 7 | 7 | 0 |
 | `snappy.nim` | 8 | 8 | 0 |
 | `deflate.nim` | 24 | 24 | 0 |
 | `ziparchives_v1.nim` | 3 | 3 | 0 |
 | `ziparchives.nim` | 17 | 11 | 6 |
-| **Total (`src/qippy/`)** | **124** | **117** | **7** |
+| **Total (`src/qippy/`)** | **129** | **122** | **7** |
 
 ### 3.2 UNPROVEN locations
 
 | ID | Location | Missing guard |
 |---|---|---|
-| I-12 | `inflate.nim:247` (with `436`) | `maxSize < 0` is not rejected; initial `dst.len` can be 0 or negative before `dst[0].addr`. |
+| I-12 | `inflate.nim:268` (with `604`) | `len * 4` can overflow for huge input lengths; initial `dst.len` calculation is unguarded (the `maxSize < 0` guard at line 591 is present). |
 | Z-01 | `ziparchives.nim:50-76` | `record.fileHeaderOffset` can be negative via `socdOffset`; local header guard checks upper bound only. |
 | Z-02 | `ziparchives.nim:78-94` | Same negative `pos`; `pos + compressedSize` guard is upper-bound-only; validate offsets and sizes. |
 | Z-11 | `ziparchives.nim:321-327` | `fileNameLen == 0` makes `fileName[0]` out of bounds; guard or reject empty names. |
@@ -2962,8 +3159,8 @@ proc findStartOfCentralDirectory(
 
 ### 4.1 Priority fixes from this audit
 
-1. Validate `maxSize >= 0` (and guard `len * 4` overflow) at the public
-   boundary before `inflate` uses `newStringUninit` (I-12).
+1. Guard `len * 4` overflow at the public boundary before `inflate` uses
+   `newStringUninit` (I-12); the `maxSize >= 0` guard is already at line 591.
 2. In `ziparchives.nim`, make all file offsets/sizes non-negative and
    overflow-safe at parse time: validate `socdOffset >= 0`, each record's
    `fileHeaderOffset` after adding `socdOffset`, and all `pos + N <= size`
@@ -3029,7 +3226,7 @@ These are reinterpretation casts that do not index or dereference a pointer:
 ## Appendix A — `src/qippy.nim` root module (outside `src/qippy/`)
 
 Included for completeness because it is part of the library and passes
-pointers to the audited internals. Not included in the 124 total above.
+pointers to the audited internals. Not included in the 129 total above.
 
 #### A-01 — `qippy.nim:18, 44, 47, 73, 81`
 ```nim
