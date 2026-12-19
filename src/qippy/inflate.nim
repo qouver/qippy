@@ -331,22 +331,32 @@ proc decodeSymbols(
   # the checked tail below.
   if nb >= 0:
     while pos + 8 <= srcLen and lop <= fastLopLimit:
+      # Load the literal/length entry before the refill so the table load
+      # does not wait for the refill shift and OR. fastMask is 511 and
+      # litTab, litTotal have 512 entries.
+      let eIdx = bb and fastMask
+      var
+        eTotal = int(litTotal[eIdx])
+        e = litTab[eIdx]
       if nb < 48:
+        let oldNb = nb
         # The guard gives pos + 8 <= srcLen, so read64 stays in srcp.
         # pos >= 0 because b.pos starts at a valid offset and only grows.
         bb = bb or (read64(srcp, pos) shl nb)
         pos += (63 - nb) shr 3
         nb = nb or 56
+        # Refill writes bits from position oldNb up. When oldNb < 9 it
+        # changes the low fastBits bits, so reload the entry.
+        if oldNb < 9:
+          # fastMask is 511 and litTab, litTotal have 512 entries.
+          let eIdx = bb and fastMask
+          eTotal = int(litTotal[eIdx])
+          e = litTab[eIdx]
       # nb >= 48 here. A slow length code plus extra bits uses at most 20
       # bits, and a slow distance code plus extra bits uses at most 28 bits.
       # 20 + 28 = 48, so nb stays >= 0 and no end-of-buffer check is needed.
 
       var copyLength, distance: int
-      # fastMask is 511 and litTab, litTotal have 512 entries.
-      let
-        eIdx = bb and fastMask
-        eTotal = int(litTotal[eIdx])
-        e = litTab[eIdx]
       if cast[int32](e) < 0:
         # Length entry. total is code length plus extra bits.
         let
