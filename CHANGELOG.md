@@ -2,6 +2,42 @@
 
 Notable changes to qippy, newest first.
 
+## 0.2.3
+
+Patch release. Decompression is faster on text, binary-like data and real
+corpus files, and uses less peak memory on highly compressible output. Output
+is byte-identical to 0.2.2. Parity with C zlib moves to 0.2.4.
+
+### Security and reliability
+
+- The CI sanitizer job uses the clang build and does not pass
+  `-fno-sanitize=null`, so the UndefinedBehaviorSanitizer null check is back
+  (#35). This is a CI change; library code did not change.
+- A manual x86-64 benchmark workflow was added (#34). Its numbers are not
+  published yet. They need pinned zlib first.
+
+### Performance
+
+- The inflate fast loop is guarded for symbol decoding (T-201, #20). The
+  literal/length and distance table entries carry their bit counts, so the
+  loop refills and shifts without field extraction.
+- The literal/length table entry is loaded before the refill (T-202, #21).
+- The output buffer grows without zeroing the new tail. On 20 MiB of zeros,
+  peak memory falls from 163.7 MiB to 123.9 MiB (T-205, #24).
+- Full-stack gate against 0.2.2 on Apple M2, same session, 3 interleaved
+  rounds, median of paired ratios: text 1.34, binary 1.22, zeros 1.17,
+  alice29.txt 1.30, urls.10K 1.24, paper-100k.pdf 1.27, geo.protodata 1.16,
+  tor-list.gold 1.25, random 1.00. Real-corpus geometric mean 1.24.
+- x86-64 numbers are not part of this release. Full figures:
+  `tests/bench_results/decompress-0.2.3.txt`.
+
+### Not yet
+
+- Two-literal decoding (T-203) was measured and not kept.
+- Short-distance copies (T-102) moved to 0.2.4. The entry check showed 0.23%
+  of copied bytes at distance 2 to 7 on the corpus.
+- Two-level literal/length tables (T-204) are pending the profile check.
+
 ## 0.2.2
 
 Patch release for security and reliability, plus a speedup on long single-byte

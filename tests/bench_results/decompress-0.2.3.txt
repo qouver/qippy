@@ -1,0 +1,27 @@
+Decompression benchmark: qippy 0.2.3 against qippy 0.2.2
+
+Harness: tests/bench_decompress.nim (same file compiled for both versions)
+Inputs: 20 MiB synthetic inputs with a fixed seed, zlib level 6 streams; the real-corpus rows use the files in tests/data.
+Throughput: three interleaved rounds in the same session; median of paired ratios.
+MB = 10^6 bytes.
+
+Machine: Apple M2; both versions ran in the same session
+Output is byte-identical for both versions.
+
+Median paired ratios, qippy 0.2.3 against qippy 0.2.2 in the same session
+dataset          0.2.2 MB/s                0.2.3 MB/s                median ratio
+text             not measured in this file  not measured in this file  1.34
+binary           not measured in this file  not measured in this file  1.22
+zeros            not measured in this file  not measured in this file  1.17
+alice29.txt      not measured in this file  not measured in this file  1.30
+urls.10K         not measured in this file  not measured in this file  1.24
+paper-100k.pdf   not measured in this file  not measured in this file  1.27
+geo.protodata    not measured in this file  not measured in this file  1.16
+tor-list.gold    not measured in this file  not measured in this file  1.25
+random           not measured in this file  not measured in this file  1.00
+
+Real-corpus geometric mean of median ratios: 1.24.
+
+Peak memory for 20 MiB of zeros: 0.2.2 = 163.7 MiB; 0.2.3 = 123.9 MiB.
+
+Absolute MB/s, the C zlib comparison and per-round raw output were not measured in this file.
