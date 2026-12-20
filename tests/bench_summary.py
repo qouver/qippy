@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize qippy x86-64 decompression benchmark runs."""
+"""Summarize qippy decompression benchmark runs."""
 
 import math
 import os
@@ -77,9 +77,9 @@ def main():
         runs.append(rows)
 
     lines = [
-        "# qippy x86-64 decompression benchmark",
+        "# qippy decompression benchmark summary",
         "",
-        "This is a single manual run for a report, not a merge gate.",
+        "Report only, not a merge gate.",
         "",
         f"- commit: {commit}",
         f"- processes: {len(runs)}",
