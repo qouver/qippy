@@ -232,7 +232,8 @@ proc runBench(bench: ResolvedBench, dataset: string, reps: int): string =
 proc parseRows(output: string): seq[BenchRow] =
   for line in output.splitLines():
     let trimmed = line.strip()
-    if trimmed.len == 0 or trimmed.startsWith("dataset"):
+    if trimmed.len == 0 or trimmed.startsWith("#") or
+        trimmed.startsWith("dataset"):
       continue
     let cols = trimmed.splitWhitespace()
     if cols.len != 6 or cols[3] == "-":
@@ -311,7 +312,7 @@ proc runAb() =
   echo &"rounds={rounds}, target {AbTargetSeconds} s of timed runs per process (minimum {AbMinReps} reps)"
   echo &"order alternates per pair: baseline-candidate, candidate-baseline, ..."
   echo &"fast decodes (<{int(AbShortRunSeconds * 1e6)} us): target {AbShortTargetSeconds} s, {AbShortPairsPerRound} pairs per round; other inputs: {AbPairsPerRound} pairs per round"
-  echo &"Nim {NimVersion}, zlib {zlibVer}"
+  echo &"# Nim {NimVersion}, zlib {zlibVer}"
 
   let benches = [baseline, candidate]
   let roles = ["baseline", "candidate"]
@@ -369,6 +370,7 @@ when isMainModule:
     else:
       @AbDatasets
 
+    echo &"# Nim {NimVersion}, zlib {zlibVersion()}"
     echo &"dataset         bytes     compressed  qippy MB/s  zlib MB/s  ratio"
     for name in names:
       let original = generate(name)
