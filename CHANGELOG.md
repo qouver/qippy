@@ -2,6 +2,30 @@
 
 Notable changes to qippy, newest first.
 
+## 0.2.4
+
+Benchmark release. No library code changed since 0.2.3, so decoded output and
+decoder speed are the same as in 0.2.3.
+
+### Benchmarks
+
+- The decompression benchmark now links zlib 1.3.1 built from the release
+  archive by `tests/zlib/build_zlib.sh`. The archive's SHA-256 is checked.
+  Before, it linked the zlib found on the system. The same reference is used on
+  macOS and x86-64 Linux.
+- Against zlib 1.3.1, five processes with 100 reps each: the real-corpus
+  geometric mean of the speed ratio is 2.04 on Apple M2 and 1.55 on x86-64
+  Linux. Every dataset is above 1.0 on both platforms, random data included.
+  Parity with zlib 1.3.1 is reached.
+- Against the zlib that ships with the macOS SDK (1.2.12), the same M2 run gives
+  a real-corpus geometric mean of 0.87. qippy is slower than that build on
+  binary-like data, alice29.txt, urls.10K, paper-100k.pdf, geo.protodata and
+  tor-list.gold. Parity with the macOS SDK zlib is not reached in this release.
+- The x86-64 benchmark workflow is still manual and report only. It uses the
+  pinned build, and its summary is written by `tests/bench_summary.py`.
+
+Full figures: `tests/bench_results/decompress-0.2.4.txt`.
+
 ## 0.2.3
 
 Patch release. Decompression is faster on text, binary-like data and real
