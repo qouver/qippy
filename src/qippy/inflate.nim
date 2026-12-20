@@ -22,8 +22,22 @@ type Huffman = object
 when defined(release):
   {.push checks: off.}
 
-proc initHuffman(codeLengths: openArray[uint8]): Huffman =
+proc initHuffman(
+  codeLengths: openArray[uint8],
+  tab: ptr array[1 shl fastBits, uint32] = nil,
+  total: ptr array[1 shl fastBits, uint8] = nil,
+  isDistance: static bool = false
+): Huffman =
   ## See https://raw.githubusercontent.com/madler/zlib/master/doc/algorithm.txt
+  ##
+  ## When tab and total are not nil, build the combined lookup tables indexed
+  ## by the next fastBits input bits. One lookup decodes a literal, end of
+  ## block or length; a second decodes a distance. Literal/length entry: bits
+  ## 0..4 total bits, 5..8 code length bits, 9..12 extra bits count, 16..24
+  ## literal or base, 30 end of block, 31 length. Distance entry: bits 0..4
+  ## total bits, 5..8 code length bits, 9..12 extra bits count, 16..30 base.
+  ## total mirrors the total bit count as bytes for the fast loop. A zero entry
+  ## means the code is longer than fastBits: take the slow path.
 
   var histogram: array[17, uint16]
   for i in 0 ..< codeLengths.len:
@@ -60,9 +74,43 @@ proc initHuffman(codeLengths: openArray[uint8]): Huffman =
       if len <= fastBits:
         let fast = (len.uint16 shl fastBits) or i.uint16
         var k = reverseBits(nextCode[len].uint16) shr (16.uint16 - len)
-        while k < (1 shl fastBits):
-          result.fast[k] = fast
-          k += (1.uint16 shl len)
+        if tab == nil:
+          while k < (1 shl fastBits):
+            result.fast[k] = fast
+            k += (1.uint16 shl len)
+        else:
+          var
+            entry: uint32
+            bits: uint8
+          when isDistance:
+            if i < baseDistances.len:
+              let
+                extra = uint32(baseDistanceExtraBits[i])
+                totalBits = uint32(len) + extra
+              entry = (uint32(baseDistances[i]) shl 16) or
+                (extra shl 9) or (uint32(len) shl 5) or totalBits
+              bits = uint8(totalBits)
+          else:
+            if i < 256:
+              entry = (uint32(i) shl 16) or (uint32(len) shl 5) or uint32(len)
+              bits = len
+            elif i == 256:
+              entry = (1'u32 shl 30) or (uint32(len) shl 5) or uint32(len)
+              bits = len
+            elif i - 257 < baseLengths.len:
+              let
+                lengthIdx = i - 257
+                extra = uint32(baseLengthsExtraBits[lengthIdx])
+                totalBits = uint32(len) + extra
+              entry = (1'u32 shl 31) or
+                (uint32(baseLengths[lengthIdx]) shl 16) or
+                (extra shl 9) or (uint32(len) shl 5) or totalBits
+              bits = uint8(totalBits)
+          while k < (1 shl fastBits):
+            result.fast[k] = fast
+            tab[k] = entry
+            total[k] = bits
+            k += (1.uint16 shl len)
       inc nextCode[len]
 
 proc decodeSymbolSlow(b: var BitStreamReader, h: Huffman): uint16 =
@@ -148,8 +196,10 @@ proc inflateBlock(
   template litTotal: untyped = t.litTotal
   template distTotal: untyped = t.distTotal
   if fixedCodes:
-    literalsHuffman = initHuffman(fixedLitLenCodeLengths)
-    distancesHuffman = initHuffman(fixedDistanceCodeLengths)
+    literalsHuffman =
+      initHuffman(fixedLitLenCodeLengths, addr litTab, addr litTotal)
+    distancesHuffman =
+      initHuffman(fixedDistanceCodeLengths, addr distTab, addr distTotal, true)
   else:
     let
       hlit = b.readBits(5).int + 257
@@ -206,49 +256,14 @@ proc inflateBlock(
       if i > hlit + hdist:
         failUncompress()
 
-    literalsHuffman = initHuffman(unpacked.toOpenArray(0, hlit - 1))
-    distancesHuffman = initHuffman(unpacked.toOpenArray(hlit, hlit + hdist - 1))
-
-  # Combined lookup tables, indexed by the next fastBits input bits. One lookup
-  # decodes a literal, end of block or length; a second decodes a distance.
-  # Literal/length entry: bits 0..4 total bits, 5..8 code length bits,
-  # 9..12 extra bits count, 16..24 literal or base, 30 end of block,
-  # 31 length. Distance entry: bits 0..4 total bits, 5..8 code length bits,
-  # 9..12 extra bits count, 16..30 base. litTotal and distTotal mirror the
-  # total bit counts as bytes for the fast loop.
-  # A zero entry means the code is longer than fastBits: take the slow path.
-  for k in 0 ..< (1 shl fastBits):
-    let e = literalsHuffman.fast[k]
-    if e != 0:
-      let
-        sym = int(e and fastMask)
-        codeLen = uint32(e shr fastBits)
-      if sym < 256:
-        litTab[k] = (uint32(sym) shl 16) or (codeLen shl 5) or codeLen
-        litTotal[k] = uint8(codeLen)
-      elif sym == 256:
-        litTab[k] = (1'u32 shl 30) or (codeLen shl 5) or codeLen
-        litTotal[k] = uint8(codeLen)
-      elif sym - 257 < baseLengths.len:
-        let
-          lengthIdx = sym - 257
-          extra = uint32(baseLengthsExtraBits[lengthIdx])
-          total = codeLen + extra
-        litTab[k] = (1'u32 shl 31) or
-          (uint32(baseLengths[lengthIdx]) shl 16) or
-          (extra shl 9) or (codeLen shl 5) or total
-        litTotal[k] = uint8(total)
-    let d = distancesHuffman.fast[k]
-    if d != 0:
-      let sym = int(d and fastMask)
-      if sym < baseDistances.len:
-        let
-          codeLen = uint32(d shr fastBits)
-          extra = uint32(baseDistanceExtraBits[sym])
-          total = codeLen + extra
-        distTab[k] = (uint32(baseDistances[sym]) shl 16) or
-          (extra shl 9) or (codeLen shl 5) or total
-        distTotal[k] = uint8(total)
+    literalsHuffman =
+      initHuffman(unpacked.toOpenArray(0, hlit - 1), addr litTab, addr litTotal)
+    distancesHuffman = initHuffman(
+      unpacked.toOpenArray(hlit, hlit + hdist - 1),
+      addr distTab,
+      addr distTotal,
+      true
+    )
 
   decodeSymbols(dst, b, op, maxSize, t)
 
