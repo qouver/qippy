@@ -5,9 +5,10 @@ Notable changes to qippy, newest first.
 ## 0.2.5
 
 Decoder speed release. Each DEFLATE block builds its literal/length and distance
-lookup tables in one pass instead of two. Output is byte-identical to 0.2.4 for
-all 53 files under `tests/data` (recursive), in detected and raw-deflate modes:
-212 outputs per side.
+lookup tables in one pass instead of two. Decoded output and error messages are
+identical to 0.2.4 for all 106 results (53 files under `tests/data`, recursive,
+in detected and raw-deflate modes). In raw-deflate mode every file returns an
+error, so that mode checks error messages only.
 
 ### Performance
 
