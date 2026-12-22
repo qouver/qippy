@@ -2,6 +2,29 @@
 
 Notable changes to qippy, newest first.
 
+## 0.2.5
+
+Decoder speed release. Each DEFLATE block builds its literal/length and distance
+lookup tables in one pass instead of two. Output is byte-identical to 0.2.4 for
+all 53 files under `tests/data` (recursive), in detected and raw-deflate modes:
+212 outputs per side.
+
+### Performance
+
+- Paired benchmark on Apple M2, 0.2.4 against 0.2.5, five rounds
+  (`tests/bench_decompress.nim ab`). Real-corpus geometric mean 1.03. Per file:
+  geo.protodata 1.09, alice29.txt 1.03, paper-100k.pdf 1.02, tor-list.gold 1.01,
+  urls.10K 1.00. No dataset regresses beyond noise; the lowest ratio is 0.9997
+  (zeros), within the 0.1 to 0.4 percent A/A spread.
+- The gain is smaller than a single base-vs-candidate figure suggests. In
+  control builds that change no decode logic, only code placement, geo.protodata
+  moved by up to 4 percent. The gain of this release is estimated at 1.02 to
+  1.035 geomean. Part of the geo.protodata gain is layout.
+- Against pinned zlib 1.3.1, random and zeros data stay well above 1.0 (speed
+  ratio 7.3 and 13.7 on M2).
+
+Full figures: `tests/bench_results/decompress-0.2.5.txt`.
+
 ## 0.2.4
 
 Benchmark release. No library code changed since 0.2.3, so decoded output and
