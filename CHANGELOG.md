@@ -4,9 +4,14 @@ Notable changes to qippy, newest first.
 
 ## 0.2.6
 
-Patch release. `decodeSymbols` is now marked `gcsafe`, so a gcsafe caller can
-call `uncompress`, for example from a worker thread entry. Decoded output and
-error messages are unchanged.
+Patch release.
+
+- `decodeSymbols` is now marked `gcsafe`, so a gcsafe caller can call
+  `uncompress`, for example from a worker thread entry. Decoded output and
+  error messages are unchanged.
+- Back-references at distances 2 to 7 are copied in 64-bit words during
+  decompression. Decoded output is unchanged; `tests/test_periodic.nim` covers
+  distances 2 to 7 for lengths 1 to 260.
 
 ## 0.2.5
 
