@@ -11,8 +11,8 @@
 ##
 ## - engine: `qippy`, `zlib`, or `both` (default `both`)
 ## - reps: timed runs per input; the fastest is reported (default 5)
-## - dataset: one of `text`, `binary`, `random`, `zeros`, `alice29.txt`,
-##   `urls.10K`, `paper-100k.pdf`, `geo.protodata`, `tor-list.gold`
+## - dataset: one of `text`, `binary`, `random`, `zeros`, `period3`, `period5`,
+##   `alice29.txt`, `urls.10K`, `paper-100k.pdf`, `geo.protodata`, `tor-list.gold`
 ##   (default: all)
 ##
 ## In `ab` mode, `<baseline>` and `<candidate>` each name a compiled benchmark
@@ -54,8 +54,9 @@ const
   AbShortRunSeconds = 0.0001
   AbPairsPerRound = 2
   AbShortPairsPerRound = 8
-  AbDatasets = ["text", "binary", "random", "zeros", "alice29.txt",
-    "urls.10K", "paper-100k.pdf", "geo.protodata", "tor-list.gold"]
+  AbDatasets = ["text", "binary", "random", "zeros", "period3", "period5",
+    "alice29.txt", "urls.10K", "paper-100k.pdf", "geo.protodata",
+    "tor-list.gold"]
 
 type
   Rng = object
@@ -118,6 +119,15 @@ proc randomData(size: int): string =
 proc zerosData(size: int): string =
   result = newString(size)
 
+proc periodicData(size, period: int): string =
+  var rng = initRng(Seed + uint64(period))
+  var pattern = newString(period)
+  for i in 0 ..< period:
+    pattern[i] = char(int(rng.next() shr 56))
+  result = newString(size)
+  for i in 0 ..< size:
+    result[i] = pattern[i mod period]
+
 proc deflateZlib(data: string): string =
   var outLen = compressBound(culong(data.len))
   result = newString(int(outLen))
@@ -140,6 +150,8 @@ proc generate(name: string): string =
   of "binary": binaryData(DataSize)
   of "random": randomData(DataSize)
   of "zeros": zerosData(DataSize)
+  of "period3": periodicData(DataSize, 3)
+  of "period5": periodicData(DataSize, 5)
   of "alice29.txt", "urls.10K", "paper-100k.pdf", "geo.protodata",
       "tor-list.gold":
     readFile("tests/data/" & name)

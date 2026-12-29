@@ -577,6 +577,28 @@ proc decodeSymbols(
       while i < copyLength:
         write64(outp, lop + i, pat)
         i += 8
+    elif distance >= 2 and distance <= 7:
+      # The last write overshoots at most 7 bytes, inside the 13-byte slack.
+      var pat: uint64
+      if distance == 2:
+        pat = uint64(read16(outp, lop - 2)) * 0x0001000100010001'u64
+      elif distance == 4:
+        let p = uint64(read32(outp, lop - 4))
+        pat = p or (p shl 32)
+      else:
+        var base: uint64
+        for j in 0 ..< distance:
+          base = base or (uint64(outp[lop - distance + j]) shl (j * 8))
+        pat = base
+        var filled = distance
+        while filled < 8:
+          pat = pat or (base shl (filled * 8))
+          filled += distance
+      let step = (8 div distance) * distance
+      var i = 0
+      while i < copyLength:
+        write64(outp, lop + i, pat)
+        i += step
     else:
       var
         copyFrom = lop - distance
