@@ -179,7 +179,7 @@ proc decodeSymbols(
   op: var int,
   maxSize: int,
   t: var BlockTables
-) {.noinline, raises: [QippyError].}
+) {.noinline, raises: [QippyError], gcsafe.}
 
 proc inflateBlock(
   dst: var string,
