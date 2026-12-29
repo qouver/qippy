@@ -2,6 +2,12 @@
 
 Notable changes to qippy, newest first.
 
+## 0.2.6
+
+Patch release. `decodeSymbols` is now marked `gcsafe`, so a gcsafe caller can
+call `uncompress`, for example from a worker thread entry. Decoded output and
+error messages are unchanged.
+
 ## 0.2.5
 
 Decoder speed release. Each DEFLATE block builds its literal/length and distance
